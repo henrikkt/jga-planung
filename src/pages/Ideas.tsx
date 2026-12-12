@@ -69,7 +69,7 @@ export default function IdeasPage() {
             return (
               <Card key={idea.id} className={idea.status === 'rejected' ? 'opacity-60' : idea.status === 'booked' ? 'ring-2 ring-green-400' : ''}>
                 <div className="flex items-start gap-3">
-                  <input type="checkbox" className="mt-1.5 h-4 w-4 accent-pink-600" aria-label="Für Umfrage auswählen"
+                  <input type="checkbox" className="mt-1.5 h-4 w-4 accent-baby-400" aria-label="Für Umfrage auswählen"
                     checked={selected.includes(idea.id)}
                     onChange={(e) => setSelected((s) => e.target.checked ? [...s, idea.id] : s.filter((x) => x !== idea.id))} />
                   <div className="min-w-0 flex-1">
@@ -81,13 +81,13 @@ export default function IdeasPage() {
                     {idea.description && <p className="whitespace-pre-wrap text-sm text-gray-700">{idea.description}</p>}
                     <div className="mt-1 flex flex-wrap gap-x-3 text-sm">
                       {idea.cost_cents != null && <span className="text-gray-700">💶 {euro(idea.cost_cents)} {idea.cost_type === 'per_person' ? 'p. P.' : 'gesamt'}</span>}
-                      {idea.url && <a href={idea.url} target="_blank" rel="noreferrer" className="truncate text-pink-700 underline">Link öffnen</a>}
+                      {idea.url && <a href={idea.url} target="_blank" rel="noreferrer" className="truncate text-baby-700 underline">Link öffnen</a>}
                     </div>
                     <div className="mt-3 flex flex-wrap items-center gap-2">
                       <button onClick={() => react(idea, 1)} className={`rounded-full px-3 py-1 text-sm ${mine === 1 ? 'bg-green-100 text-green-800 ring-1 ring-green-400' : 'bg-gray-100'}`}>👍 {ups}</button>
                       <button onClick={() => react(idea, -1)} className={`rounded-full px-3 py-1 text-sm ${mine === -1 ? 'bg-red-100 text-red-800 ring-1 ring-red-300' : 'bg-gray-100'}`}>👎 {downs}</button>
                       <select value={idea.status} onChange={(e) => setStatus(idea, e.target.value as IdeaStatus)}
-                        className="ml-auto rounded-full bg-rose-50 px-2 py-1 text-sm text-pink-800">
+                        className="ml-auto rounded-full bg-baby-50 px-2 py-1 text-sm text-baby-800">
                         {(Object.keys(STATUS_LABEL) as IdeaStatus[]).map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
                       </select>
                       {canEdit && <button onClick={() => setEditing(idea)} className="px-1 text-sm text-gray-500" aria-label="Bearbeiten">✏️</button>}
@@ -101,7 +101,7 @@ export default function IdeasPage() {
       )}
 
       <label className="mt-4 flex items-center gap-2 text-sm text-gray-600">
-        <input type="checkbox" checked={showRejected} onChange={(e) => setShowRejected(e.target.checked)} className="accent-pink-600" />
+        <input type="checkbox" checked={showRejected} onChange={(e) => setShowRejected(e.target.checked)} className="accent-baby-400" />
         Verworfene Ideen anzeigen
       </label>
 

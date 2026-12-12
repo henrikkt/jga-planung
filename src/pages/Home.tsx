@@ -51,7 +51,7 @@ export default function HomePage() {
         <div className="space-y-3">
           {events.map((ev) => (
             <Link key={ev.id} to={`/e/${ev.id}`}>
-              <Card className="mb-3 hover:ring-pink-300">
+              <Card className="mb-3 hover:ring-baby-200">
                 <div className="font-semibold">{ev.name}</div>
                 <div className="text-sm text-gray-500">
                   {ev.start_date ? fmtDate(ev.start_date) : 'Datum offen'}

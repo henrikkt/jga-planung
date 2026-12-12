@@ -53,7 +53,7 @@ export default function ExpensesPage() {
         {transfers.length === 0 ? <p className="text-sm text-gray-600">Alles ausgeglichen 🎉</p> : (
           <ul className="space-y-2">
             {transfers.map((t) => (
-              <li key={t.from + t.to} className={`flex items-center justify-between gap-2 rounded-xl p-2 ${t.from === userId || t.to === userId ? 'bg-pink-50' : ''}`}>
+              <li key={t.from + t.to} className={`flex items-center justify-between gap-2 rounded-xl p-2 ${t.from === userId || t.to === userId ? 'bg-baby-50' : ''}`}>
                 <span className="text-sm"><b>{name(t.from)}</b> → <b>{name(t.to)}</b>: {euro(t.amount)}</span>
                 {(t.from === userId || t.to === userId || isOrganizer) && (
                   <button onClick={() => markPaid(t)} className="shrink-0 rounded-full bg-green-100 px-2.5 py-1 text-xs text-green-800">Bezahlt ✓</button>
@@ -63,7 +63,7 @@ export default function ExpensesPage() {
           </ul>
         )}
         <details className="mt-3 text-sm">
-          <summary className="cursor-pointer text-pink-700">Salden aller</summary>
+          <summary className="cursor-pointer text-baby-700">Salden aller</summary>
           <ul className="mt-2 space-y-1">
             {members.map((m) => (
               <li key={m.user_id} className="flex justify-between">
@@ -78,7 +78,7 @@ export default function ExpensesPage() {
       <h2 className="pt-2 font-semibold">Ausgaben</h2>
       {expenses.length === 0 ? <Empty>Noch keine Ausgaben. Wer etwas bezahlt hat, trägt es hier ein.</Empty> : (
         <Card className="!p-0">
-          <ul className="divide-y divide-rose-50">
+          <ul className="divide-y divide-baby-50">
             {expenses.map((x) => {
               const xs = shares.filter((s) => s.expense_id === x.id)
               return (
@@ -91,7 +91,7 @@ export default function ExpensesPage() {
                     <div className="shrink-0 font-semibold">{euro(x.amount_cents)}</div>
                   </button>
                   {open === x.id && (
-                    <div className="mt-2 rounded-xl bg-rose-50 p-2 text-sm">
+                    <div className="mt-2 rounded-xl bg-baby-50 p-2 text-sm">
                       {xs.map((s) => <div key={s.user_id} className="flex justify-between"><span>{name(s.user_id)}</span><span>{euro(s.share_cents)}</span></div>)}
                       {(x.created_by === userId || isOrganizer) && <button onClick={() => delExpense(x)} className="mt-2 text-red-600 underline">Löschen</button>}
                     </div>
@@ -107,7 +107,7 @@ export default function ExpensesPage() {
         <>
           <h2 className="pt-2 font-semibold">Rückzahlungen</h2>
           <Card className="!p-0">
-            <ul className="divide-y divide-rose-50 text-sm">
+            <ul className="divide-y divide-baby-50 text-sm">
               {settlements.map((s) => (
                 <li key={s.id} className="flex items-center justify-between gap-2 px-4 py-2.5">
                   <span>{name(s.from_user)} → {name(s.to_user)}: <b>{euro(s.amount_cents)}</b></span>
@@ -175,19 +175,19 @@ function ExpenseForm({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
         <div>
           <div className="mb-1 flex items-center justify-between">
             <span className="text-sm font-medium text-gray-700">Aufteilen auf</span>
-            <button type="button" onClick={() => setCustom((c) => !c)} className="text-sm text-pink-700 underline">{custom ? 'Gleichmäßig' : 'Individuell'}</button>
+            <button type="button" onClick={() => setCustom((c) => !c)} className="text-sm text-baby-700 underline">{custom ? 'Gleichmäßig' : 'Individuell'}</button>
           </div>
-          <div className="space-y-1 rounded-xl bg-rose-50 p-2">
+          <div className="space-y-1 rounded-xl bg-baby-50 p-2">
             {members.map((m) => {
               const on = selected.includes(m.user_id)
               return (
                 <div key={m.user_id} className="flex items-center gap-2">
                   <label className="flex flex-1 items-center gap-2 py-1">
-                    <input type="checkbox" checked={on} onChange={() => toggle(m.user_id)} className="h-5 w-5 accent-pink-600" />
+                    <input type="checkbox" checked={on} onChange={() => toggle(m.user_id)} className="h-5 w-5 accent-baby-400" />
                     {name(m.user_id)}
                   </label>
                   {on && (custom ? (
-                    <input inputMode="decimal" className="w-24 rounded-lg border border-rose-200 px-2 py-1 text-right" placeholder="0,00"
+                    <input inputMode="decimal" className="w-24 rounded-lg border border-baby-200 px-2 py-1 text-right" placeholder="0,00"
                       value={customAmounts[m.user_id] ?? ''} onChange={(e) => setCustomAmounts((c) => ({ ...c, [m.user_id]: e.target.value }))} />
                   ) : <span className="text-sm text-gray-600">{euro(preview.find((p) => p.user_id === m.user_id)?.share_cents ?? 0)}</span>)}
                 </div>

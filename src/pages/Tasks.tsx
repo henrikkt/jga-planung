@@ -50,7 +50,7 @@ export default function TasksPage() {
         {LISTS.map((l) => <Chip key={l.key} active={list === l.key} onClick={() => setList(l.key)}>{l.label}</Chip>)}
       </div>
       <label className="mb-3 flex items-center gap-2 text-sm text-gray-700">
-        <input type="checkbox" checked={onlyMine} onChange={(e) => setOnlyMine(e.target.checked)} className="h-4 w-4 accent-pink-600" />
+        <input type="checkbox" checked={onlyMine} onChange={(e) => setOnlyMine(e.target.checked)} className="h-4 w-4 accent-baby-400" />
         Nur meine anzeigen
       </label>
 
@@ -61,10 +61,10 @@ export default function TasksPage() {
 
       {visible.length === 0 ? <Empty>Hier ist noch nichts.</Empty> : (
         <Card className="!p-0">
-          <ul className="divide-y divide-rose-50">
+          <ul className="divide-y divide-baby-50">
             {visible.map((t) => (
               <li key={t.id} className="flex items-center gap-3 px-4 py-3">
-                <input type="checkbox" checked={t.done} onChange={() => toggle(t)} className="h-6 w-6 shrink-0 accent-pink-600" aria-label="Erledigt" />
+                <input type="checkbox" checked={t.done} onChange={() => toggle(t)} className="h-6 w-6 shrink-0 accent-baby-400" aria-label="Erledigt" />
                 <button className="min-w-0 flex-1 text-left" onClick={() => setEditing(t)}>
                   <div className={t.done ? 'text-gray-400 line-through' : 'font-medium'}>{t.title}</div>
                   <div className="text-xs text-gray-500">
@@ -73,7 +73,7 @@ export default function TasksPage() {
                   </div>
                 </button>
                 {!t.done && (
-                  <button onClick={() => claim(t)} className={`shrink-0 rounded-full px-2.5 py-1 text-xs ${t.assignee === userId ? 'bg-pink-100 text-pink-800' : 'bg-gray-100 text-gray-700'}`}>
+                  <button onClick={() => claim(t)} className={`shrink-0 rounded-full px-2.5 py-1 text-xs ${t.assignee === userId ? 'bg-baby-100 text-baby-800' : 'bg-gray-100 text-gray-700'}`}>
                     {t.assignee === userId ? 'Abgeben' : list === 'todo' ? 'Übernehmen' : 'Bring ich'}
                   </button>
                 )}

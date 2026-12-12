@@ -1,14 +1,14 @@
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from 'react'
 
 export function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
-  return <div className={`rounded-2xl bg-white p-4 shadow-sm ring-1 ring-rose-100 ${className}`}>{children}</div>
+  return <div className={`rounded-2xl bg-white p-4 shadow-sm ring-1 ring-baby-100 ${className}`}>{children}</div>
 }
 
 export function Button({ variant = 'primary', className = '', ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'ghost' | 'danger' }) {
   const styles = {
-    primary: 'bg-pink-600 text-white hover:bg-pink-700 disabled:bg-pink-300',
-    secondary: 'bg-rose-100 text-pink-800 hover:bg-rose-200',
-    ghost: 'text-pink-700 hover:bg-rose-100',
+    primary: 'bg-baby-400 text-baby-900 font-semibold hover:bg-baby-500 disabled:bg-baby-100 disabled:text-baby-700',
+    secondary: 'bg-baby-100 text-baby-800 hover:bg-baby-200',
+    ghost: 'text-baby-700 hover:bg-baby-100',
     danger: 'text-red-600 hover:bg-red-50',
   }[variant]
   return <button className={`rounded-xl px-4 py-2.5 font-medium transition active:scale-[.98] ${styles} ${className}`} {...props} />
@@ -18,7 +18,7 @@ export function Input({ label, className = '', ...props }: InputHTMLAttributes<H
   return (
     <label className="block">
       {label && <span className="mb-1 block text-sm font-medium text-gray-700">{label}</span>}
-      <input className={`w-full rounded-xl border border-rose-200 bg-white px-3 py-2.5 text-base outline-none focus:border-pink-500 focus:ring-2 focus:ring-pink-200 ${className}`} {...props} />
+      <input className={`w-full rounded-xl border border-baby-200 bg-white px-3 py-2.5 text-base outline-none focus:border-baby-500 focus:ring-2 focus:ring-baby-200 ${className}`} {...props} />
     </label>
   )
 }
@@ -27,7 +27,7 @@ export function Textarea({ label, ...props }: TextareaHTMLAttributes<HTMLTextAre
   return (
     <label className="block">
       {label && <span className="mb-1 block text-sm font-medium text-gray-700">{label}</span>}
-      <textarea rows={3} className="w-full rounded-xl border border-rose-200 bg-white px-3 py-2.5 text-base outline-none focus:border-pink-500 focus:ring-2 focus:ring-pink-200" {...props} />
+      <textarea rows={3} className="w-full rounded-xl border border-baby-200 bg-white px-3 py-2.5 text-base outline-none focus:border-baby-500 focus:ring-2 focus:ring-baby-200" {...props} />
     </label>
   )
 }
@@ -36,7 +36,7 @@ export function Select({ label, children, ...props }: SelectHTMLAttributes<HTMLS
   return (
     <label className="block">
       {label && <span className="mb-1 block text-sm font-medium text-gray-700">{label}</span>}
-      <select className="w-full rounded-xl border border-rose-200 bg-white px-3 py-2.5 text-base outline-none focus:border-pink-500" {...props}>{children}</select>
+      <select className="w-full rounded-xl border border-baby-200 bg-white px-3 py-2.5 text-base outline-none focus:border-baby-500" {...props}>{children}</select>
     </label>
   )
 }
@@ -57,7 +57,7 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
 }
 
 export function Empty({ children }: { children: ReactNode }) {
-  return <div className="rounded-2xl border-2 border-dashed border-rose-200 p-6 text-center text-gray-500">{children}</div>
+  return <div className="rounded-2xl border-2 border-dashed border-baby-200 p-6 text-center text-gray-500">{children}</div>
 }
 
 export function ErrorText({ children }: { children: ReactNode }) {
@@ -76,7 +76,7 @@ export function PageHeader({ title, action }: { title: string; action?: ReactNod
 
 export function Chip({ active, children, onClick }: { active?: boolean; children: ReactNode; onClick?: () => void }) {
   return (
-    <button onClick={onClick} className={`shrink-0 rounded-full px-3 py-1.5 text-sm font-medium ${active ? 'bg-pink-600 text-white' : 'bg-white text-gray-700 ring-1 ring-rose-200'}`}>
+    <button onClick={onClick} className={`shrink-0 rounded-full px-3 py-1.5 text-sm font-medium ${active ? 'bg-baby-400 text-baby-900' : 'bg-white text-gray-700 ring-1 ring-baby-200'}`}>
       {children}
     </button>
   )

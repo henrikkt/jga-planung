@@ -22,7 +22,7 @@ function RequireAuth() {
 }
 
 function Loading() {
-  return <div className="flex min-h-screen items-center justify-center text-pink-600">Lädt …</div>
+  return <div className="flex min-h-screen items-center justify-center text-baby-400">Lädt …</div>
 }
 
 const TABS = [
@@ -41,18 +41,18 @@ function EventLayout() {
       eventId={eventId}
       fallback={(s) => s === 'loading' ? <Loading /> : (
         <div className="mx-auto max-w-lg p-4 pt-10">
-          <Empty>Diese Planung gibt es nicht oder du bist (noch) kein Mitglied.<br /><a className="mt-3 inline-block text-pink-700 underline" href="#/">Zur Übersicht</a></Empty>
+          <Empty>Diese Planung gibt es nicht oder du bist (noch) kein Mitglied.<br /><a className="mt-3 inline-block text-baby-700 underline" href="#/">Zur Übersicht</a></Empty>
         </div>
       )}
     >
       <div className="mx-auto min-h-screen max-w-lg px-4 pb-28 pt-4">
         <Outlet />
       </div>
-      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-rose-100 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
+      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-baby-100 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
         <div className="mx-auto flex max-w-lg">
           {TABS.map((t) => (
             <NavLink key={t.to} to={t.to} end={t.end}
-              className={({ isActive }) => `flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-medium ${isActive ? 'text-pink-700' : 'text-gray-500'}`}>
+              className={({ isActive }) => `flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-medium ${isActive ? 'text-baby-700' : 'text-gray-500'}`}>
               <span className="text-xl leading-none">{t.icon}</span>
               {t.label}
             </NavLink>

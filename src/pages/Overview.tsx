@@ -37,7 +37,7 @@ export default function OverviewPage() {
     <div className="space-y-4">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <a href="#/" className="text-sm text-pink-700">← Alle Planungen</a>
+          <a href="#/" className="text-sm text-baby-700">← Alle Planungen</a>
           <h1 className="text-2xl font-bold">{event.name}</h1>
           <p className="text-gray-600">
             {event.start_date ? fmtDate(event.start_date) : 'Datum noch offen'}
@@ -49,7 +49,7 @@ export default function OverviewPage() {
       </div>
 
       {days !== null && days >= 0 && (
-        <Card className="bg-gradient-to-br from-pink-500 to-rose-500 text-center text-white ring-0">
+        <Card className="bg-gradient-to-br from-baby-200 to-baby-400 text-center text-baby-900 ring-0">
           <div className="text-5xl font-bold">{days === 0 ? '🎉' : days}</div>
           <div>{days === 0 ? 'Heute ist es so weit!' : days === 1 ? 'Tag bis zum großen Tag' : 'Tage bis zum großen Tag'}</div>
         </Card>
@@ -57,18 +57,18 @@ export default function OverviewPage() {
 
       <div className="grid grid-cols-2 gap-3">
         <Link to="umfragen"><Card className="h-full">
-          <div className="text-2xl font-bold text-pink-700">{unvoted.length}</div>
+          <div className="text-2xl font-bold text-baby-700">{unvoted.length}</div>
           <div className="text-sm text-gray-600">{unvoted.length === 1 ? 'Umfrage wartet' : 'Umfragen warten'} auf deine Stimme</div>
         </Card></Link>
         <Link to="aufgaben"><Card className="h-full">
-          <div className="text-2xl font-bold text-pink-700">{myTasks.length}</div>
+          <div className="text-2xl font-bold text-baby-700">{myTasks.length}</div>
           <div className="text-sm text-gray-600">offene Aufgaben für dich</div>
         </Card></Link>
       </div>
 
       {nextItem && (
         <Link to="ablauf" className="block"><Card>
-          <div className="text-xs font-medium uppercase text-pink-700">Als Nächstes</div>
+          <div className="text-xs font-medium uppercase text-baby-700">Als Nächstes</div>
           <div className="font-semibold">{nextItem.title}</div>
           <div className="text-sm text-gray-600">{fmtWeekday(nextItem.starts_at)}, {fmtTime(nextItem.starts_at)} Uhr{nextItem.location ? ` · ${nextItem.location}` : ''}</div>
         </Card></Link>
@@ -81,13 +81,13 @@ export default function OverviewPage() {
           <h2 className="font-semibold">Mitglieder ({members.length})</h2>
           <Button variant="secondary" className="!py-1.5 text-sm" onClick={() => setProfileOpen(true)}>Meine Angaben</Button>
         </div>
-        <ul className="divide-y divide-rose-50">
+        <ul className="divide-y divide-baby-50">
           {members.map((m) => (
             <li key={m.user_id} className="flex items-center justify-between gap-2 py-2">
               <div className="min-w-0">
                 <div className="font-medium">
                   {name(m.user_id)}{m.user_id === userId && ' (du)'}
-                  {m.role === 'organizer' && <span className="ml-2 rounded-full bg-pink-100 px-2 py-0.5 text-xs text-pink-700">Orga</span>}
+                  {m.role === 'organizer' && <span className="ml-2 rounded-full bg-baby-100 px-2 py-0.5 text-xs text-baby-700">Orga</span>}
                 </div>
                 {m.dietary && <div className="truncate text-xs text-gray-500">🍽️ {m.dietary}</div>}
               </div>
@@ -142,7 +142,7 @@ function InviteCard() {
       <p className="mb-3 text-sm text-gray-600">Teile den Link in eurer WhatsApp-Gruppe. Wer ihn öffnet und sich anmeldet, ist dabei. <b>Nicht an die Braut schicken 😉</b></p>
       {active ? (
         <div className="space-y-2">
-          <div className="break-all rounded-xl bg-rose-50 p-2 text-xs text-gray-700">{link}</div>
+          <div className="break-all rounded-xl bg-baby-50 p-2 text-xs text-gray-700">{link}</div>
           <div className="grid grid-cols-2 gap-2">
             <a href={`https://wa.me/?text=${waText}`} target="_blank" rel="noreferrer"
               className="rounded-xl bg-green-600 px-4 py-2.5 text-center font-medium text-white">WhatsApp</a>

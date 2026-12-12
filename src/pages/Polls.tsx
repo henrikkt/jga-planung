@@ -89,7 +89,7 @@ function PollCard({ poll, open, options, votes, onChange }: { poll: Poll; open: 
           </div>
           <h3 className="text-lg font-semibold">{poll.title}</h3>
         </div>
-        <span className="shrink-0 rounded-full bg-rose-50 px-2 py-0.5 text-xs text-gray-600">{voters.size}/{members.length} 🙋</span>
+        <span className="shrink-0 rounded-full bg-baby-50 px-2 py-0.5 text-xs text-gray-600">{voters.size}/{members.length} 🙋</span>
       </div>
       {poll.description && <p className="mb-2 whitespace-pre-wrap text-sm text-gray-700">{poll.description}</p>}
 
@@ -102,7 +102,7 @@ function PollCard({ poll, open, options, votes, onChange }: { poll: Poll; open: 
           const no = votes.filter((v) => v.option_id === o.id && v.answer === 'no')
           const pct = members.length ? (s / members.length) * 100 : 0
           return (
-            <div key={o.id} className={`rounded-xl border p-2.5 ${s > 0 && s === best ? 'border-pink-400 bg-pink-50' : 'border-rose-100'}`}>
+            <div key={o.id} className={`rounded-xl border p-2.5 ${s > 0 && s === best ? 'border-baby-400 bg-baby-50' : 'border-baby-100'}`}>
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0 font-medium">{poll.kind === 'date' ? fmtWeekday(o.label) : o.label}{s > 0 && s === best && !open && ' 🏆'}</div>
                 {poll.kind === 'date' ? (
@@ -115,12 +115,12 @@ function PollCard({ poll, open, options, votes, onChange }: { poll: Poll; open: 
                   </div>
                 ) : (
                   <button disabled={!open} onClick={() => vote(o, 'yes')}
-                    className={`h-9 shrink-0 rounded-lg px-3 text-sm font-medium ${my ? 'bg-pink-600 text-white' : 'bg-gray-100'} disabled:opacity-50`}>
+                    className={`h-9 shrink-0 rounded-lg px-3 text-sm font-medium ${my ? 'bg-baby-400 text-baby-900' : 'bg-gray-100'} disabled:opacity-50`}>
                     {my ? '✓ Gewählt' : 'Wählen'}
                   </button>
                 )}
               </div>
-              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-rose-100"><div className="h-full bg-pink-500" style={{ width: `${pct}%` }} /></div>
+              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-baby-100"><div className="h-full bg-baby-500" style={{ width: `${pct}%` }} /></div>
               <div className="mt-1 text-xs text-gray-600">
                 {poll.kind === 'date' ? `${yes.length} ✅ · ${maybe.length} 🤔 · ${no.length} ❌` : `${yes.length} ${yes.length === 1 ? 'Stimme' : 'Stimmen'}`}
                 {showWho && (yes.length > 0 || maybe.length > 0) && (
@@ -133,7 +133,7 @@ function PollCard({ poll, open, options, votes, onChange }: { poll: Poll; open: 
       </div>
 
       <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm">
-        <button onClick={() => setShowWho((v) => !v)} className="text-pink-700 underline">{showWho ? 'Namen ausblenden' : 'Wer hat was gewählt?'}</button>
+        <button onClick={() => setShowWho((v) => !v)} className="text-baby-700 underline">{showWho ? 'Namen ausblenden' : 'Wer hat was gewählt?'}</button>
         {open && <button onClick={share} className="text-green-700 underline">In WhatsApp teilen</button>}
         {canManage && <button onClick={toggleClosed} className="text-gray-600 underline">{poll.closed ? 'Wieder öffnen' : 'Abschließen'}</button>}
         {canManage && <button onClick={del} className="text-red-600 underline">Löschen</button>}

@@ -25,22 +25,22 @@ export default function AgendaPage() {
       <div className="space-y-6">
         {[...days.entries()].map(([day, list]) => (
           <section key={day}>
-            <h2 className="mb-2 font-semibold capitalize text-pink-700">{fmtWeekday(day)}</h2>
-            <ol className="relative space-y-3 border-l-2 border-rose-200 pl-4">
+            <h2 className="mb-2 font-semibold capitalize text-baby-700">{fmtWeekday(day)}</h2>
+            <ol className="relative space-y-3 border-l-2 border-baby-200 pl-4">
               {list.map((it) => {
                 const running = new Date(it.starts_at) <= now && now <= new Date(it.ends_at ?? it.starts_at)
                 return (
                   <li key={it.id} className="relative">
-                    <span className={`absolute -left-[1.4rem] top-4 h-3 w-3 rounded-full ${running ? 'bg-green-500 ring-4 ring-green-100' : 'bg-pink-400'}`} />
+                    <span className={`absolute -left-[1.4rem] top-4 h-3 w-3 rounded-full ${running ? 'bg-green-500 ring-4 ring-green-100' : 'bg-baby-400'}`} />
                     <button className="block w-full text-left" onClick={() => setEditing(it)}>
                       <Card className={running ? 'ring-2 ring-green-400' : ''}>
-                        <div className="text-sm font-medium text-pink-700">
+                        <div className="text-sm font-medium text-baby-700">
                           {fmtTime(it.starts_at)}{it.ends_at ? ` – ${fmtTime(it.ends_at)}` : ''} Uhr {running && <span className="text-green-600">· läuft gerade</span>}
                         </div>
                         <div className="font-semibold">{it.title}</div>
                         {it.location && (
                           <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(it.location)}`} target="_blank" rel="noreferrer"
-                            onClick={(e) => e.stopPropagation()} className="text-sm text-pink-700 underline">📍 {it.location}</a>
+                            onClick={(e) => e.stopPropagation()} className="text-sm text-baby-700 underline">📍 {it.location}</a>
                         )}
                         {it.notes && <p className="mt-1 whitespace-pre-wrap text-sm text-gray-700">{it.notes}</p>}
                         {it.responsible && <p className="mt-1 text-xs text-gray-500">Zuständig: {name(it.responsible)}</p>}

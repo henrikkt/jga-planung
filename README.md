@@ -8,7 +8,7 @@ Ideen sammeln, abstimmen (inkl. Terminumfrage), Ablaufplan, Aufgaben & Packliste
 ## Technik
 - React + TypeScript + Vite + Tailwind, gehostet auf GitHub Pages (Deploy per GitHub Action bei Push auf `main`)
 - Supabase (Frankfurt) für Daten, Login und Live-Updates
-- Login mit Benutzername + Passwort (ab 4 Zeichen). Intern wird daraus eine Schein-E-Mail gebaut – es werden keine Mails verschickt.
+- Login mit Benutzername + 6-stelliger PIN. Intern wird daraus eine Schein-E-Mail gebaut – es werden keine Mails verschickt.
 - Zugriff nur über Einladungslink. Row Level Security sorgt dafür, dass nur Mitglieder einer Planung deren Daten sehen.
 
 ## Einrichtung Supabase

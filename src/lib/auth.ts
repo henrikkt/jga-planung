@@ -3,8 +3,10 @@ import { supabase } from './supabase'
 // Supabase braucht intern eine E-Mail-Adresse. Aus dem Benutzernamen wird eine
 // feste Schein-Adresse gebaut; es werden nie E-Mails verschickt.
 const DOMAIN = 'nutzer.jga-planung.app'
-// Supabase verlangt mind. 6 Zeichen – kurze PINs werden intern verlängert.
+// Die PIN wird intern um einen festen Zusatz verlängert (Supabase-Passwortregeln).
 const PIN_SUFFIX = '#jga-planung'
+export const PIN_LENGTH = 6
+export const isValidPin = (pin: string) => new RegExp(`^\\d{${PIN_LENGTH}}$`).test(pin)
 
 export function normalizeUsername(name: string) {
   return name.trim().replace(/\s+/g, ' ')
@@ -27,7 +29,7 @@ function toPassword(pin: string) {
 
 function translate(message: string) {
   const m = message.toLowerCase()
-  if (m.includes('invalid login')) return 'Benutzername oder Passwort falsch.'
+  if (m.includes('invalid login')) return 'Benutzername oder PIN falsch.'
   if (m.includes('already registered') || m.includes('already exists')) return 'Dieser Benutzername ist schon vergeben.'
   if (m.includes('rate limit') || m.includes('too many')) return 'Zu viele Versuche. Bitte kurz warten.'
   if (m.includes('signups not allowed')) return 'Registrierung ist in Supabase deaktiviert.'
@@ -36,6 +38,7 @@ function translate(message: string) {
 }
 
 export async function signIn(username: string, pin: string) {
+  if (!isValidPin(pin)) throw new Error(`Die PIN hat ${PIN_LENGTH} Ziffern.`)
   const { error } = await supabase.auth.signInWithPassword({
     email: usernameToEmail(username),
     password: toPassword(pin),
@@ -47,7 +50,7 @@ export async function signUp(username: string, pin: string) {
   const name = normalizeUsername(username)
   if (name.length < 2) throw new Error('Benutzername bitte mindestens 2 Zeichen.')
   if (name.length > 30) throw new Error('Benutzername bitte höchstens 30 Zeichen.')
-  if (pin.length < 4) throw new Error('Passwort bitte mindestens 4 Zeichen.')
+  if (!isValidPin(pin)) throw new Error(`Die PIN muss aus genau ${PIN_LENGTH} Ziffern bestehen.`)
   const { data, error } = await supabase.auth.signUp({
     email: usernameToEmail(name),
     password: toPassword(pin),

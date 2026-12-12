@@ -23,9 +23,9 @@ export default function JoinPage() {
       {error ? (
         <Empty>
           {error}<br />Bitte die Orga um einen neuen Link.
-          <br /><a className="mt-3 inline-block text-pink-700 underline" href="#/">Zur Übersicht</a>
+          <br /><a className="mt-3 inline-block text-baby-700 underline" href="#/">Zur Übersicht</a>
         </Empty>
-      ) : <p className="text-center text-pink-600">Einladung wird angenommen …</p>}
+      ) : <p className="text-center text-baby-400">Einladung wird angenommen …</p>}
     </div>
   )
 }

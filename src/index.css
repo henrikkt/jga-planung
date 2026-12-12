@@ -1,4 +1,18 @@
 @import "tailwindcss";
 
+/* Babyblau-Palette (Basis #89CFF0 = baby-400) */
+@theme {
+  --color-baby-50: #f2f9fd;
+  --color-baby-100: #e3f2fb;
+  --color-baby-200: #c7e6f7;
+  --color-baby-300: #a6d9f4;
+  --color-baby-400: #89cff0;
+  --color-baby-500: #5bb4e3;
+  --color-baby-600: #3796cb;
+  --color-baby-700: #2a77a6;
+  --color-baby-800: #255f84;
+  --color-baby-900: #1f4560;
+}
+
 html, body { -webkit-tap-highlight-color: transparent; }
 body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
