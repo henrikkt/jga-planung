@@ -6,6 +6,7 @@ import { useRows } from '../lib/useRows'
 import { fmtDate, fmtWeekday, fromLocalInput } from '../lib/format'
 import type { AnonResult, Comment, Poll, PollOption, PollVote } from '../lib/types'
 import { Comments } from '../Comments'
+import { deleteError } from '../lib/db'
 import { Button, Card, Empty, ErrorText, Input, PageHeader, Select, Sheet, Textarea } from '../ui'
 
 type Answer = PollVote['answer']
@@ -64,7 +65,8 @@ function PollCard({ poll, open, options, votes, anon, comments, reloadComments, 
   const userId = useUserId()
   const [showWho, setShowWho] = useState(poll.kind === 'date' && !poll.anonymous)
   const mine = (optId: string) => votes.find((v) => v.option_id === optId && v.user_id === userId)
-  const voterCount = poll.anonymous ? (anon[0]?.voters ?? 0) : new Set(votes.map((v) => v.user_id)).size
+  const [busy, setBusy] = useState(false)
+  const voterCount = poll.anonymous ? Number(anon[0]?.voters ?? 0) : new Set(votes.map((v) => v.user_id)).size
   const count = (optId: string, answer: Answer) => poll.anonymous
     ? Number(anon.find((r) => r.option_id === optId && r.answer === answer)?.votes ?? 0)
     : votes.filter((v) => v.option_id === optId && v.answer === answer).length
@@ -74,25 +76,34 @@ function PollCard({ poll, open, options, votes, anon, comments, reloadComments, 
   const canManage = poll.created_by === userId || isOrganizer
 
   async function vote(opt: PollOption, answer: Answer) {
+    if (busy) return // Doppeltippen würde bei Einfachauswahl sonst zwei Stimmen erzeugen
+    setBusy(true)
     const current = mine(opt.id)
+    let error: { message: string } | null = null
     if (poll.kind === 'single') {
-      await supabase.from('poll_votes').delete().eq('poll_id', poll.id).eq('user_id', userId)
-      if (!current) await supabase.from('poll_votes').insert({ option_id: opt.id, poll_id: poll.id, event_id: event.id, answer: 'yes' })
+      ;({ error } = await supabase.from('poll_votes').delete().eq('poll_id', poll.id).eq('user_id', userId))
+      if (!error && !current) ({ error } = await supabase.from('poll_votes').insert({ option_id: opt.id, poll_id: poll.id, event_id: event.id, answer: 'yes' }))
     } else if (current && current.answer === answer) {
-      await supabase.from('poll_votes').delete().eq('option_id', opt.id).eq('user_id', userId)
+      ;({ error } = await supabase.from('poll_votes').delete().eq('option_id', opt.id).eq('user_id', userId))
     } else {
-      await supabase.from('poll_votes').upsert({ option_id: opt.id, poll_id: poll.id, event_id: event.id, user_id: userId, answer })
+      ;({ error } = await supabase.from('poll_votes').upsert({ option_id: opt.id, poll_id: poll.id, event_id: event.id, user_id: userId, answer }))
     }
+    setBusy(false)
+    if (error) alert('Abstimmen hat nicht geklappt (ist die Umfrage schon beendet?): ' + error.message)
     onChange()
   }
 
   async function toggleClosed() {
-    await supabase.from('polls').update({ closed: !poll.closed, closes_at: poll.closed ? null : poll.closes_at }).eq('id', poll.id)
+    // Auch abgelaufene Umfragen (Frist vorbei) lassen sich wieder öffnen – dann ohne Frist
+    const { data, error } = await supabase.from('polls')
+      .update(open ? { closed: true } : { closed: false, closes_at: null }).eq('id', poll.id).select('id')
+    if (error || !data?.length) alert(error?.message ?? 'Das darf nur, wer die Umfrage angelegt hat, oder die Orga.')
     onChange()
   }
   async function del() {
     if (!confirm('Umfrage löschen?')) return
-    await supabase.from('polls').delete().eq('id', poll.id)
+    const err = deleteError(await supabase.from('polls').delete().eq('id', poll.id).select('id'))
+    if (err) alert(err)
     onChange()
   }
   function share() {
@@ -120,7 +131,7 @@ function PollCard({ poll, open, options, votes, anon, comments, reloadComments, 
           const my = mine(o.id)?.answer
           const yes = count(o.id, 'yes'), maybe = count(o.id, 'maybe'), no = count(o.id, 'no')
           const yesNames = namesFor(o.id, 'yes'), maybeNames = namesFor(o.id, 'maybe')
-          const pct = members.length ? (s / members.length) * 100 : 0
+          const pct = members.length ? Math.min(100, (s / members.length) * 100) : 0
           return (
             <div key={o.id} className={`rounded-xl border p-2.5 ${s > 0 && s === best ? 'border-baby-400 bg-baby-50' : 'border-baby-100'}`}>
               <div className="flex items-center justify-between gap-2">
@@ -128,13 +139,13 @@ function PollCard({ poll, open, options, votes, anon, comments, reloadComments, 
                 {poll.kind === 'date' ? (
                   <div className="flex shrink-0 gap-1">
                     {(['yes', 'maybe', 'no'] as Answer[]).map((a) => (
-                      <button key={a} disabled={!open} onClick={() => vote(o, a)}
+                      <button key={a} disabled={!open || busy} onClick={() => vote(o, a)} aria-pressed={my === a}
                         className={`h-9 w-9 rounded-lg text-lg ${my === a ? { yes: 'bg-green-200 ring-2 ring-green-500', maybe: 'bg-yellow-100 ring-2 ring-yellow-400', no: 'bg-red-100 ring-2 ring-red-400' }[a] : 'bg-gray-100'} disabled:opacity-50`}
-                        aria-label={a}>{a === 'yes' ? '✅' : a === 'maybe' ? '🤔' : '❌'}</button>
+                        aria-label={{ yes: 'Ja', maybe: 'Vielleicht', no: 'Nein' }[a]}>{a === 'yes' ? '✅' : a === 'maybe' ? '🤔' : '❌'}</button>
                     ))}
                   </div>
                 ) : (
-                  <button disabled={!open} onClick={() => vote(o, 'yes')}
+                  <button disabled={!open || busy} onClick={() => vote(o, 'yes')} aria-pressed={!!my}
                     className={`h-9 shrink-0 rounded-lg px-3 text-sm font-medium ${my ? 'bg-baby-400 text-baby-900' : 'bg-gray-100'} disabled:opacity-50`}>
                     {my ? '✓ Gewählt' : 'Wählen'}
                   </button>
@@ -155,7 +166,7 @@ function PollCard({ poll, open, options, votes, anon, comments, reloadComments, 
       <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm">
         {!poll.anonymous && <button onClick={() => setShowWho((v) => !v)} className="text-baby-700 underline">{showWho ? 'Namen ausblenden' : 'Wer hat was gewählt?'}</button>}
         {open && <button onClick={share} className="text-green-700 underline">In WhatsApp teilen</button>}
-        {canManage && <button onClick={toggleClosed} className="text-gray-600 underline">{poll.closed ? 'Wieder öffnen' : 'Abschließen'}</button>}
+        {canManage && <button onClick={toggleClosed} className="text-gray-600 underline">{open ? 'Abschließen' : 'Wieder öffnen'}</button>}
         {canManage && <button onClick={del} className="text-red-600 underline">Löschen</button>}
       </div>
       <Comments targetType="poll" targetId={poll.id} comments={comments} onChange={reloadComments} />
@@ -176,17 +187,22 @@ function PollForm({ onClose, onSaved }: { onClose: () => void; onSaved: () => vo
 
   async function save(e: FormEvent) {
     e.preventDefault()
+    setError('')
     const labels = opts.map((o) => o.trim()).filter(Boolean)
-    if (labels.length < 2) { setError('Bitte mindestens 2 Optionen angeben.'); return }
-    setBusy(true)
     const sorted = kind === 'date' ? [...new Set(labels)].sort() : labels
+    if (sorted.length < 2) { setError(kind === 'date' ? 'Bitte mindestens 2 verschiedene Tage angeben.' : 'Bitte mindestens 2 Optionen angeben.'); return }
+    if (closesAt && new Date(closesAt) <= new Date()) { setError('„Abstimmen bis“ liegt in der Vergangenheit.'); return }
+    setBusy(true)
     const { data: poll, error } = await supabase.from('polls').insert({
       event_id: event.id, kind, title: title.trim() || (kind === 'date' ? 'Wann habt ihr Zeit?' : 'Umfrage'),
       description: description.trim() || null, closes_at: closesAt ? fromLocalInput(closesAt) : null, anonymous,
     }).select().single()
     if (error || !poll) { setError(error?.message ?? 'Fehler'); setBusy(false); return }
     const { error: e2 } = await supabase.from('poll_options').insert(sorted.map((label, i) => ({ poll_id: poll.id, event_id: event.id, label, sort: i })))
-    if (e2) { setError(e2.message); setBusy(false); return }
+    if (e2) {
+      await supabase.from('polls').delete().eq('id', poll.id) // keine Umfrage ohne Antworten zurücklassen
+      setError(e2.message); setBusy(false); return
+    }
     onSaved(); onClose()
   }
 
@@ -206,7 +222,7 @@ function PollForm({ onClose, onSaved }: { onClose: () => void; onSaved: () => vo
             <div key={i} className="flex gap-2">
               <Input type={kind === 'date' ? 'date' : 'text'} value={o} placeholder={`Option ${i + 1}`}
                 onChange={(e) => setOpts((all) => all.map((x, j) => (j === i ? e.target.value : x)))} />
-              {opts.length > 2 && <button type="button" onClick={() => setOpts((all) => all.filter((_, j) => j !== i))} className="px-2 text-xl text-gray-400">×</button>}
+              {opts.length > 2 && <button type="button" onClick={() => setOpts((all) => all.filter((_, j) => j !== i))} className="px-2 text-xl text-gray-400" aria-label="Option entfernen">×</button>}
             </div>
           ))}
           <Button type="button" variant="secondary" className="w-full" onClick={() => setOpts((o) => [...o, ''])}>+ Weitere Option</Button>

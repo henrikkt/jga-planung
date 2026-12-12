@@ -11,6 +11,7 @@ async function compress(file: File, maxSize = 1600, quality = 0.8): Promise<Blob
   canvas.width = Math.round(bitmap.width * scale)
   canvas.height = Math.round(bitmap.height * scale)
   canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+  bitmap.close()
   return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Bild konnte nicht verarbeitet werden'))), 'image/jpeg', quality))
 }
 
@@ -35,6 +36,7 @@ export function useImageUrl(path: string | null | undefined) {
     if (!path) { setUrl(null); return }
     const hit = cache.get(path)
     if (hit && hit.until > Date.now()) { setUrl(hit.url); return }
+    setUrl(null) // kein altes Bild zeigen, solange das neue lädt
     let cancelled = false
     supabase.storage.from(BUCKET).createSignedUrl(path, 3600).then(({ data }) => {
       if (cancelled || !data) return

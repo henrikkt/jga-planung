@@ -8,6 +8,7 @@ import { daysUntil, fmtDate, fmtTime, fmtWeekday } from '../lib/format'
 import type { AgendaItem, Invite, Poll, PollVote, Rsvp, Task } from '../lib/types'
 import { Button, Card, ErrorText, Input, Select, Sheet } from '../ui'
 import { downloadIcs, eventToIcs } from '../lib/ics'
+import { deleteError } from '../lib/db'
 
 const RSVP_LABEL: Record<string, string> = { yes: '✅ Dabei', maybe: '🤔 Vielleicht', no: '❌ Nicht dabei' }
 
@@ -29,8 +30,16 @@ export default function OverviewPage() {
   const nextItem = agenda.find((a) => new Date(a.ends_at ?? a.starts_at) >= new Date())
 
   async function leave() {
+    // Ohne Orga könnte niemand mehr einladen, Rollen vergeben oder die Planung löschen
+    const otherOrga = members.some((m) => m.role === 'organizer' && m.user_id !== userId)
+    if (isOrganizer && !otherOrga && members.length > 1) {
+      alert('Du bist die einzige Orga. Mach bitte zuerst jemand anderen zur Orga (bei „Mitglieder“ → „Verwalten“) und tritt dann aus.')
+      return
+    }
     if (!confirm('Wirklich aus dieser Planung austreten?')) return
-    await supabase.from('memberships').delete().eq('event_id', event.id).eq('user_id', userId)
+    const res = await supabase.from('memberships').delete().eq('event_id', event.id).eq('user_id', userId).select('user_id')
+    const err = deleteError(res, 'Austreten hat nicht geklappt. Bitte nochmal versuchen.')
+    if (err) { alert(err); return }
     navigate('/')
   }
 
@@ -118,8 +127,9 @@ export default function OverviewPage() {
         {isOrganizer && <DeleteEvent />}
       </div>
 
-      <EditEvent open={editOpen} onClose={() => setEditOpen(false)} onSaved={reloadEvent} />
-      {me && <MyProfile open={profileOpen} onClose={() => setProfileOpen(false)} rsvp={me.rsvp} dietary={me.dietary ?? ''} onSaved={reloadMembers} />}
+      {/* Nur beim Öffnen einhängen, damit die Felder immer den aktuellen Stand zeigen */}
+      {editOpen && <EditEvent open onClose={() => setEditOpen(false)} onSaved={reloadEvent} />}
+      {me && profileOpen && <MyProfile open onClose={() => setProfileOpen(false)} rsvp={me.rsvp} dietary={me.dietary ?? ''} onSaved={reloadMembers} />}
     </div>
   )
 }
@@ -134,16 +144,24 @@ function InviteCard() {
   const link = active ? `${location.origin}${location.pathname}#/einladung/${active.token}` : ''
 
   async function createInvite() {
-    await supabase.from('invites').insert({ event_id: event.id })
+    const { error } = await supabase.from('invites').insert({ event_id: event.id })
+    if (error) alert(error.message)
     reload()
   }
   async function revoke() {
     if (!active || !confirm('Link ungültig machen? Wer schon Mitglied ist, bleibt Mitglied.')) return
-    await supabase.from('invites').update({ revoked: true }).eq('id', active.id)
+    const { error } = await supabase.from('invites').update({ revoked: true }).eq('id', active.id)
+    if (error) alert(error.message)
     reload()
   }
   async function copy() {
-    await navigator.clipboard.writeText(link)
+    try {
+      await navigator.clipboard.writeText(link)
+    } catch {
+      // z. B. ältere iPhones / fehlende Berechtigung: Link zum manuellen Kopieren anzeigen
+      prompt('Link kopieren:', link)
+      return
+    }
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
   }
@@ -204,8 +222,12 @@ function DeleteEvent() {
   const { event } = useEvent()
   const navigate = useNavigate()
   async function del() {
-    if (prompt(`Zum endgültigen Löschen bitte „${event.name}“ eintippen:`) !== event.name) return
-    await supabase.from('events').delete().eq('id', event.id)
+    const typed = prompt(`Zum endgültigen Löschen bitte „${event.name}“ eintippen:`)
+    if (typed === null) return
+    if (typed.trim() !== event.name.trim()) { alert('Der Name stimmt nicht – nichts gelöscht.'); return }
+    const res = await supabase.from('events').delete().eq('id', event.id).select('id')
+    const err = deleteError(res, 'Löschen hat nicht geklappt – nur die Orga darf die Planung löschen.')
+    if (err) { alert(err); return }
     navigate('/')
   }
   return <button onClick={del} className="text-red-600 underline">Planung löschen</button>
@@ -220,10 +242,14 @@ function EditEvent({ open, onClose, onSaved }: { open: boolean; onClose: () => v
   const [error, setError] = useState('')
   async function save(e: FormEvent) {
     e.preventDefault()
-    const { error } = await supabase.from('events').update({
-      name: name.trim(), start_date: start || null, end_date: end || start || null, location: loc.trim() || null,
-    }).eq('id', event.id)
+    setError('')
+    if (!name.trim()) { setError('Bitte einen Namen eingeben.'); return }
+    if (start && end && end < start) { setError('„Bis“ liegt vor „Von“.'); return }
+    const { data, error } = await supabase.from('events').update({
+      name: name.trim(), start_date: start || null, end_date: start ? end || start : null, location: loc.trim() || null,
+    }).eq('id', event.id).select('id')
     if (error) { setError(error.message); return }
+    if (!data?.length) { setError('Speichern hat nicht geklappt – nur die Orga darf die Planung bearbeiten.'); return }
     onSaved(); onClose()
   }
   return (
@@ -247,10 +273,13 @@ function MyProfile({ open, onClose, rsvp, dietary, onSaved }: { open: boolean; o
   const userId = useUserId()
   const [r, setR] = useState<string>(rsvp ?? '')
   const [d, setD] = useState(dietary)
+  const [error, setError] = useState('')
   async function save(e: FormEvent) {
     e.preventDefault()
-    await supabase.from('memberships').update({ rsvp: r || null, dietary: d.trim() || null })
+    setError('')
+    const { error } = await supabase.from('memberships').update({ rsvp: r || null, dietary: d.trim() || null })
       .eq('event_id', event.id).eq('user_id', userId)
+    if (error) { setError(error.message); return }
     onSaved(); onClose()
   }
   return (
@@ -264,6 +293,7 @@ function MyProfile({ open, onClose, rsvp, dietary, onSaved }: { open: boolean; o
         </Select>
         <Input label="Essen / Allergien (freiwillig)" placeholder="z. B. vegetarisch, keine Nüsse" value={d} onChange={(e) => setD(e.target.value)} />
         <p className="text-xs text-gray-500">Nur für Mitglieder dieser Planung sichtbar.</p>
+        <ErrorText>{error}</ErrorText>
         <Button type="submit" className="w-full">Speichern</Button>
       </form>
     </Sheet>

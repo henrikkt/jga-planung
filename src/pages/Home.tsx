@@ -14,18 +14,26 @@ export default function HomePage() {
   const [open, setOpen] = useState(false)
   const [name, setName] = useState('')
   const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
 
   useEffect(() => {
     supabase.from('events').select('*').order('start_date', { ascending: true, nullsFirst: false })
-      .then(({ data }) => setEvents((data ?? []) as EventRow[]))
+      .then(({ data, error }) => {
+        if (error) setError(error.message)
+        setEvents((data ?? []) as EventRow[])
+      })
   }, [])
 
   async function create(e: FormEvent) {
     e.preventDefault()
     setError('')
+    if (!name.trim()) { setError('Bitte einen Namen eingeben.'); return }
+    if (busy) return
+    setBusy(true)
     const { data, error } = await supabase.rpc('create_event', {
       p_name: name.trim(), p_start: null, p_end: null, p_location: null,
     })
+    setBusy(false)
     if (error) { setError(error.message); return }
     navigate(`/e/${data}`)
   }
@@ -40,6 +48,7 @@ export default function HomePage() {
         <Button variant="ghost" onClick={() => signOut()}>Abmelden</Button>
       </div>
 
+      {!open && <ErrorText>{error}</ErrorText>}
       {events === null ? <p className="text-gray-500">Lädt …</p> : events.length === 0 ? (
         <Empty>
           Noch keine Planung. Leg eine neue an – oder öffne den Einladungslink aus der WhatsApp-Gruppe.
@@ -68,7 +77,7 @@ export default function HomePage() {
           <Input label="Name" placeholder="z. B. JGA Anna" value={name} onChange={(e) => setName(e.target.value)} required />
           <p className="text-sm text-gray-600">Datum und Ort findet ihr gemeinsam – per Terminumfrage und Ideensammlung. Sobald es feststeht, trägt die Orga es auf der Startseite ein.</p>
           <ErrorText>{error}</ErrorText>
-          <Button type="submit" className="w-full">Anlegen</Button>
+          <Button type="submit" className="w-full" disabled={busy}>Anlegen</Button>
         </form>
       </Sheet>
     </div>

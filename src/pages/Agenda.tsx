@@ -6,6 +6,7 @@ import { fmtTime, fmtWeekday, fromLocalInput, toLocalInput } from '../lib/format
 import type { AgendaItem, Comment } from '../lib/types'
 import { agendaToIcs, downloadIcs } from '../lib/ics'
 import { Comments } from '../Comments'
+import { deleteError } from '../lib/db'
 import { Button, Card, Empty, ErrorText, Input, PageHeader, Select, Sheet, Textarea } from '../ui'
 
 export default function AgendaPage() {
@@ -43,7 +44,8 @@ export default function AgendaPage() {
                 return (
                   <li key={it.id} className="relative">
                     <span className={`absolute -left-[1.4rem] top-4 h-3 w-3 rounded-full ${running ? 'bg-green-500 ring-4 ring-green-100' : 'bg-baby-400'}`} />
-                    <div role="button" tabIndex={0} className="block w-full cursor-pointer text-left" onClick={() => setEditing(it)}>
+                    <div role="button" tabIndex={0} aria-label={`${it.title} bearbeiten`} className="block w-full cursor-pointer text-left" onClick={() => setEditing(it)}
+                      onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setEditing(it) } }}>
                       <Card className={running ? 'ring-2 ring-green-400' : ''}>
                         <div className="text-sm font-medium text-baby-700">
                           {fmtTime(it.starts_at)}{it.ends_at ? ` – ${fmtTime(it.ends_at)}` : ''} Uhr {running && <span className="text-green-600">· läuft gerade</span>}
@@ -86,6 +88,9 @@ function AgendaForm({ item, onClose, onSaved }: { item: AgendaItem | null; onClo
 
   async function save(e: FormEvent) {
     e.preventDefault()
+    setError('')
+    if (!title.trim()) { setError('Bitte eintragen, was passiert.'); return }
+    if (!start) { setError('Bitte einen Beginn angeben.'); return }
     if (end && end < start) { setError('Das Ende liegt vor dem Beginn.'); return }
     const row = {
       title: title.trim(), starts_at: fromLocalInput(start), ends_at: end ? fromLocalInput(end) : null,
@@ -99,8 +104,8 @@ function AgendaForm({ item, onClose, onSaved }: { item: AgendaItem | null; onClo
   }
   async function del() {
     if (!item || !confirm('Programmpunkt löschen?')) return
-    const { error } = await supabase.from('agenda_items').delete().eq('id', item.id)
-    if (error) { setError(error.message); return }
+    const err = deleteError(await supabase.from('agenda_items').delete().eq('id', item.id).select('id'))
+    if (err) { setError(err); return }
     onSaved(); onClose()
   }
 

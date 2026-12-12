@@ -31,4 +31,8 @@ export function toLocalInput(iso: string) {
   const p = (n: number) => String(n).padStart(2, '0')
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`
 }
+/** Heutiges Datum (JJJJ-MM-TT) in der Zeitzone des Geräts – nicht UTC */
+export function todayLocal() {
+  return toLocalInput(new Date().toISOString()).slice(0, 10)
+}
 export const fromLocalInput = (v: string) => new Date(v).toISOString()

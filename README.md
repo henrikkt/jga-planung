@@ -17,6 +17,8 @@ Ideen sammeln, abstimmen (inkl. Terminumfrage), Ablaufplan, Aufgaben & Packliste
    (Achtung: erneutes Ausführen löscht alle Daten.)
 3. Danach genauso [`supabase/002_kommentare_fotos_anonym.sql`](supabase/002_kommentare_fotos_anonym.sql) ausführen
    (Kommentare, anonyme Umfragen, Fotos – lässt vorhandene Daten unverändert).
+4. Danach genauso [`supabase/003_fixes.sql`](supabase/003_fixes.sql) ausführen
+   (Sicherheitskorrekturen – lässt vorhandene Daten unverändert, mehrfaches Ausführen ist unschädlich).
 
 ## Lokal entwickeln
 ```bash

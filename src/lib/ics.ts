@@ -1,15 +1,23 @@
 import type { AgendaItem, EventRow } from './types'
 
-const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/([,;])/g, '\\$1')
+const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/([,;])/g, '\\$1')
 const utc = (iso: string) => new Date(iso).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
 const day = (d: string) => d.replace(/-/g, '')
 
-/** Zeilen > 75 Zeichen umbrechen (iCalendar-Standard) */
+const enc = new TextEncoder()
+
+/** Zeilen > 75 Bytes umbrechen (iCalendar-Standard), ohne Umlaute/Emojis zu zerschneiden */
 function fold(line: string) {
   const out: string[] = []
-  let rest = line
-  while (rest.length > 74) { out.push(rest.slice(0, 74)); rest = ' ' + rest.slice(74) }
-  out.push(rest)
+  let cur = ''
+  let bytes = 0
+  for (const ch of line) {
+    const n = enc.encode(ch).length
+    if (bytes + n > 75) { out.push(cur); cur = ' '; bytes = 1 }
+    cur += ch
+    bytes += n
+  }
+  out.push(cur)
   return out.join('\r\n')
 }
 

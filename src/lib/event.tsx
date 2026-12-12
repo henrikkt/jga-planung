@@ -35,11 +35,14 @@ export function EventProvider({ eventId, children, fallback }: { eventId: string
   const memberIds = members.map((m) => m.user_id).sort().join(',')
   useEffect(() => {
     if (!memberIds) return
+    let cancelled = false
     supabase.from('profiles').select('id, username').in('id', memberIds.split(',')).then(({ data }) => {
+      if (cancelled) return
       const map: Record<string, Profile> = {}
       for (const p of (data ?? []) as Profile[]) map[p.id] = p
       setProfiles(map)
     })
+    return () => { cancelled = true }
   }, [memberIds])
 
   const value = useMemo<EventCtx | null>(() => {

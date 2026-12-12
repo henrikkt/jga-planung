@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from 'react'
 
 export function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
@@ -42,10 +43,17 @@ export function Select({ label, children, ...props }: SelectHTMLAttributes<HTMLS
 }
 
 export function Sheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [open, onClose])
   if (!open) return null
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center" onClick={onClose}>
-      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-white p-5 pb-8 sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
+      <div role="dialog" aria-modal="true" aria-label={title}
+        className="max-h-[90vh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-3xl bg-white p-5 pb-[calc(2rem+env(safe-area-inset-bottom))] sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-lg font-semibold">{title}</h2>
           <button onClick={onClose} className="rounded-full px-3 py-1 text-2xl leading-none text-gray-500 hover:bg-gray-100" aria-label="Schließen">×</button>
@@ -76,7 +84,7 @@ export function PageHeader({ title, action }: { title: string; action?: ReactNod
 
 export function Chip({ active, children, onClick }: { active?: boolean; children: ReactNode; onClick?: () => void }) {
   return (
-    <button onClick={onClick} className={`shrink-0 rounded-full px-3 py-1.5 text-sm font-medium ${active ? 'bg-baby-400 text-baby-900' : 'bg-white text-gray-700 ring-1 ring-baby-200'}`}>
+    <button type="button" onClick={onClick} aria-pressed={active} className={`shrink-0 rounded-full px-3 py-1.5 text-sm font-medium ${active ? 'bg-baby-400 text-baby-900' : 'bg-white text-gray-700 ring-1 ring-baby-200'}`}>
       {children}
     </button>
   )

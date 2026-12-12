@@ -3,7 +3,8 @@ import { supabase } from '../lib/supabase'
 import { useEvent } from '../lib/event'
 import { useUserId } from '../lib/session'
 import { useRows } from '../lib/useRows'
-import { euro, fmtDate, parseEuro } from '../lib/format'
+import { euro, fmtDate, parseEuro, todayLocal } from '../lib/format'
+import { deleteError } from '../lib/db'
 import { balances, splitEqual, suggestTransfers } from '../lib/settle'
 import type { Expense, ExpenseShare, Settlement } from '../lib/types'
 import { Button, Card, Empty, ErrorText, Input, PageHeader, Select, Sheet } from '../ui'
@@ -25,17 +26,20 @@ export default function ExpensesPage() {
 
   async function markPaid(t: { from: string; to: string; amount: number }) {
     if (!confirm(`${name(t.from)} hat ${name(t.to)} ${euro(t.amount)} gezahlt?`)) return
-    await supabase.from('settlements').insert({ event_id: event.id, from_user: t.from, to_user: t.to, amount_cents: t.amount })
+    const { error } = await supabase.from('settlements').insert({ event_id: event.id, from_user: t.from, to_user: t.to, amount_cents: t.amount })
+    if (error) alert(error.message)
     reload()
   }
   async function delExpense(x: Expense) {
     if (!confirm(`„${x.title}“ löschen?`)) return
-    await supabase.from('expenses').delete().eq('id', x.id)
+    const err = deleteError(await supabase.from('expenses').delete().eq('id', x.id).select('id'))
+    if (err) alert(err)
     reload()
   }
   async function delSettlement(s: Settlement) {
     if (!confirm('Diese Rückzahlung rückgängig machen?')) return
-    await supabase.from('settlements').delete().eq('id', s.id)
+    const err = deleteError(await supabase.from('settlements').delete().eq('id', s.id).select('id'))
+    if (err) alert(err)
     reload()
   }
 
@@ -130,7 +134,7 @@ function ExpenseForm({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
   const [title, setTitle] = useState('')
   const [amount, setAmount] = useState('')
   const [paidBy, setPaidBy] = useState(userId)
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10))
+  const [date, setDate] = useState(todayLocal)
   const [selected, setSelected] = useState<string[]>(members.filter((m) => m.rsvp !== 'no').map((m) => m.user_id))
   const [custom, setCustom] = useState(false)
   const [customAmounts, setCustomAmounts] = useState<Record<string, string>>({})
@@ -144,7 +148,11 @@ function ExpenseForm({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
   async function save(e: FormEvent) {
     e.preventDefault()
     setError('')
-    if (!cents) { setError('Bitte einen Betrag eingeben.'); return }
+    if (!title.trim()) { setError('Bitte eintragen, wofür.'); return }
+    if (!cents) { setError('Bitte einen gültigen Betrag eingeben.'); return }
+    if (custom && selected.some((u) => (customAmounts[u] ?? '').trim() && parseEuro(customAmounts[u]) === null)) {
+      setError('Bitte bei allen Anteilen einen gültigen Betrag eingeben.'); return
+    }
     if (!selected.length) { setError('Bitte mindestens eine Person auswählen.'); return }
     const sharesArr = custom
       ? selected.map((u) => ({ user_id: u, share_cents: parseEuro(customAmounts[u] ?? '') ?? 0 }))
@@ -187,7 +195,7 @@ function ExpenseForm({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
                     {name(m.user_id)}
                   </label>
                   {on && (custom ? (
-                    <input inputMode="decimal" className="w-24 rounded-lg border border-baby-200 px-2 py-1 text-right" placeholder="0,00"
+                    <input inputMode="decimal" aria-label={`Anteil ${name(m.user_id)}`} className="w-24 rounded-lg border border-baby-200 px-2 py-1 text-right" placeholder="0,00"
                       value={customAmounts[m.user_id] ?? ''} onChange={(e) => setCustomAmounts((c) => ({ ...c, [m.user_id]: e.target.value }))} />
                   ) : <span className="text-sm text-gray-600">{euro(preview.find((p) => p.user_id === m.user_id)?.share_cents ?? 0)}</span>)}
                 </div>

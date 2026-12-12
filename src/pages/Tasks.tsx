@@ -3,7 +3,8 @@ import { supabase } from '../lib/supabase'
 import { useEvent } from '../lib/event'
 import { useUserId } from '../lib/session'
 import { useRows } from '../lib/useRows'
-import { fmtDate } from '../lib/format'
+import { fmtDate, todayLocal } from '../lib/format'
+import { deleteError } from '../lib/db'
 import type { Task } from '../lib/types'
 import { Button, Card, Chip, Empty, ErrorText, Input, PageHeader, Select, Sheet } from '../ui'
 
@@ -27,22 +28,26 @@ export default function TasksPage() {
     .sort((a, b) => Number(a.done) - Number(b.done) || (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999'))
 
   async function toggle(t: Task) {
-    await supabase.from('tasks').update({ done: !t.done }).eq('id', t.id)
+    const { error } = await supabase.from('tasks').update({ done: !t.done }).eq('id', t.id)
+    if (error) alert(error.message)
     reload()
   }
   async function addQuick(e: FormEvent) {
     e.preventDefault()
-    if (!quick.trim()) return
-    await supabase.from('tasks').insert({ event_id: event.id, title: quick.trim(), list_type: list, assignee: onlyMine ? userId : null })
+    const title = quick.trim()
+    if (!title) return
     setQuick('')
+    const { error } = await supabase.from('tasks').insert({ event_id: event.id, title, list_type: list, assignee: onlyMine ? userId : null })
+    if (error) { setQuick(title); alert(error.message) }
     reload()
   }
   async function claim(t: Task) {
-    await supabase.from('tasks').update({ assignee: t.assignee === userId ? null : userId }).eq('id', t.id)
+    const { error } = await supabase.from('tasks').update({ assignee: t.assignee === userId ? null : userId }).eq('id', t.id)
+    if (error) alert(error.message)
     reload()
   }
 
-  const today = new Date().toISOString().slice(0, 10)
+  const today = todayLocal()
   return (
     <div>
       <PageHeader title="Aufgaben" action={<Button onClick={() => setEditing('new')}>+ Neu</Button>} />
@@ -56,7 +61,7 @@ export default function TasksPage() {
 
       <form onSubmit={addQuick} className="mb-4 flex gap-2">
         <Input value={quick} onChange={(e) => setQuick(e.target.value)} placeholder={list === 'todo' ? 'Schnell hinzufügen …' : 'z. B. Sekt, Schärpe, Konfetti …'} />
-        <Button type="submit" className="shrink-0">+</Button>
+        <Button type="submit" className="shrink-0" aria-label="Hinzufügen">+</Button>
       </form>
 
       {visible.length === 0 ? <Empty>Hier ist noch nichts.</Empty> : (
@@ -64,7 +69,7 @@ export default function TasksPage() {
           <ul className="divide-y divide-baby-50">
             {visible.map((t) => (
               <li key={t.id} className="flex items-center gap-3 px-4 py-3">
-                <input type="checkbox" checked={t.done} onChange={() => toggle(t)} className="h-6 w-6 shrink-0 accent-baby-400" aria-label="Erledigt" />
+                <input type="checkbox" checked={t.done} onChange={() => toggle(t)} className="h-6 w-6 shrink-0 accent-baby-400" aria-label={`${t.title} erledigt`} />
                 <button className="min-w-0 flex-1 text-left" onClick={() => setEditing(t)}>
                   <div className={t.done ? 'text-gray-400 line-through' : 'font-medium'}>{t.title}</div>
                   <div className="text-xs text-gray-500">
@@ -96,6 +101,8 @@ function TaskForm({ task, listType, onClose, onSaved }: { task: Task | null; lis
   const [error, setError] = useState('')
   async function save(e: FormEvent) {
     e.preventDefault()
+    setError('')
+    if (!title.trim()) { setError('Bitte eintragen, was zu tun ist.'); return }
     const row = { title: title.trim(), assignee: assignee || null, due_date: due || null, list_type: lt }
     const { error } = task
       ? await supabase.from('tasks').update(row).eq('id', task.id)
@@ -105,8 +112,8 @@ function TaskForm({ task, listType, onClose, onSaved }: { task: Task | null; lis
   }
   async function del() {
     if (!task || !confirm('Eintrag löschen?')) return
-    const { error } = await supabase.from('tasks').delete().eq('id', task.id)
-    if (error) { setError(error.message); return }
+    const err = deleteError(await supabase.from('tasks').delete().eq('id', task.id).select('id'))
+    if (err) { setError(err); return }
     onSaved(); onClose()
   }
   return (

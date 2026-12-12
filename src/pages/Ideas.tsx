@@ -8,6 +8,7 @@ import { euro, parseEuro } from '../lib/format'
 import { CATEGORY_LABEL, STATUS_LABEL, type Comment, type Idea, type IdeaCategory, type IdeaReaction, type IdeaStatus } from '../lib/types'
 import { deleteImage, uploadImage, useImageUrl } from '../lib/images'
 import { Comments } from '../Comments'
+import { deleteError } from '../lib/db'
 import { Button, Card, Chip, Empty, ErrorText, Input, PageHeader, Select, Sheet, Textarea } from '../ui'
 
 export default function IdeasPage() {
@@ -22,6 +23,7 @@ export default function IdeasPage() {
   const [showRejected, setShowRejected] = useState(false)
   const [editing, setEditing] = useState<Idea | 'new' | null>(null)
   const [selected, setSelected] = useState<string[]>([])
+  const [busy, setBusy] = useState(false)
 
   const score = (id: string) => reactions.filter((r) => r.idea_id === id).reduce((s, r) => s + r.value, 0)
   const list = ideas
@@ -31,25 +33,33 @@ export default function IdeasPage() {
 
   async function react(idea: Idea, value: 1 | -1) {
     const mine = reactions.find((r) => r.idea_id === idea.id && r.user_id === userId)
-    if (mine?.value === value) {
-      await supabase.from('idea_reactions').delete().eq('idea_id', idea.id).eq('user_id', userId)
-    } else {
-      await supabase.from('idea_reactions').upsert({ idea_id: idea.id, event_id: event.id, user_id: userId, value })
-    }
+    const { error } = mine?.value === value
+      ? await supabase.from('idea_reactions').delete().eq('idea_id', idea.id).eq('user_id', userId)
+      : await supabase.from('idea_reactions').upsert({ idea_id: idea.id, event_id: event.id, user_id: userId, value })
+    if (error) alert(error.message)
     reloadReactions()
   }
 
   async function setStatus(idea: Idea, status: IdeaStatus) {
-    await supabase.from('ideas').update({ status }).eq('id', idea.id)
+    const { error } = await supabase.from('ideas').update({ status }).eq('id', idea.id)
+    if (error) alert(error.message)
     reload()
   }
 
   async function makePoll() {
+    if (busy) return
     const chosen = ideas.filter((i) => selected.includes(i.id))
+    if (chosen.length < 2) return
+    setBusy(true)
     const { data: poll, error } = await supabase.from('polls')
       .insert({ event_id: event.id, title: 'Welche Idee nehmen wir?', kind: 'multi' }).select().single()
-    if (error || !poll) { alert(error?.message); return }
-    await supabase.from('poll_options').insert(chosen.map((i, n) => ({ poll_id: poll.id, event_id: event.id, label: i.title, sort: n })))
+    if (error || !poll) { setBusy(false); alert(error?.message ?? 'Umfrage konnte nicht angelegt werden.'); return }
+    const { error: e2 } = await supabase.from('poll_options').insert(chosen.map((i, n) => ({ poll_id: poll.id, event_id: event.id, label: i.title, sort: n })))
+    if (e2) {
+      // keine leere Umfrage ohne Antworten zurücklassen
+      await supabase.from('polls').delete().eq('id', poll.id)
+      setBusy(false); alert(e2.message); return
+    }
     navigate('../umfragen')
   }
 
@@ -86,13 +96,13 @@ export default function IdeasPage() {
                     {idea.description && <p className="whitespace-pre-wrap text-sm text-gray-700">{idea.description}</p>}
                     <div className="mt-1 flex flex-wrap gap-x-3 text-sm">
                       {idea.cost_cents != null && <span className="text-gray-700">💶 {euro(idea.cost_cents)} {idea.cost_type === 'per_person' ? 'p. P.' : 'gesamt'}</span>}
-                      {idea.url && <a href={idea.url} target="_blank" rel="noreferrer" className="truncate text-baby-700 underline">Link öffnen</a>}
+                      {idea.url && /^https?:\/\//i.test(idea.url) && <a href={idea.url} target="_blank" rel="noreferrer" className="truncate text-baby-700 underline">Link öffnen</a>}
                     </div>
                     <div className="mt-3 flex flex-wrap items-center gap-2">
-                      <button onClick={() => react(idea, 1)} className={`rounded-full px-3 py-1 text-sm ${mine === 1 ? 'bg-green-100 text-green-800 ring-1 ring-green-400' : 'bg-gray-100'}`}>👍 {ups}</button>
-                      <button onClick={() => react(idea, -1)} className={`rounded-full px-3 py-1 text-sm ${mine === -1 ? 'bg-red-100 text-red-800 ring-1 ring-red-300' : 'bg-gray-100'}`}>👎 {downs}</button>
+                      <button onClick={() => react(idea, 1)} aria-label={`Dafür (${ups})`} aria-pressed={mine === 1} className={`rounded-full px-3 py-1 text-sm ${mine === 1 ? 'bg-green-100 text-green-800 ring-1 ring-green-400' : 'bg-gray-100'}`}>👍 {ups}</button>
+                      <button onClick={() => react(idea, -1)} aria-label={`Dagegen (${downs})`} aria-pressed={mine === -1} className={`rounded-full px-3 py-1 text-sm ${mine === -1 ? 'bg-red-100 text-red-800 ring-1 ring-red-300' : 'bg-gray-100'}`}>👎 {downs}</button>
                       <select value={idea.status} onChange={(e) => setStatus(idea, e.target.value as IdeaStatus)}
-                        className="ml-auto rounded-full bg-baby-50 px-2 py-1 text-sm text-baby-800">
+                        aria-label="Status" className="ml-auto rounded-full bg-baby-50 px-2 py-1 text-base text-baby-800">
                         {(Object.keys(STATUS_LABEL) as IdeaStatus[]).map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
                       </select>
                       {canEdit && <button onClick={() => setEditing(idea)} className="px-1 text-sm text-gray-500" aria-label="Bearbeiten">✏️</button>}
@@ -112,13 +122,13 @@ export default function IdeasPage() {
       </label>
 
       {selected.length >= 2 && (
-        <div className="fixed inset-x-0 bottom-20 z-30 mx-auto max-w-lg px-4">
-          <Button className="w-full shadow-lg" onClick={makePoll}>🗳️ Umfrage aus {selected.length} Ideen starten</Button>
+        <div className="fixed inset-x-0 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-30 mx-auto max-w-lg px-4">
+          <Button className="w-full shadow-lg" onClick={makePoll} disabled={busy}>🗳️ Umfrage aus {selected.length} Ideen starten</Button>
         </div>
       )}
 
       {photo && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-2" onClick={() => setPhoto(null)}>
+        <div role="dialog" aria-modal="true" aria-label="Foto – tippen zum Schließen" className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-2" onClick={() => setPhoto(null)}>
           <img src={photo} alt="" className="max-h-full max-w-full rounded-lg" />
         </div>
       )}
@@ -132,7 +142,7 @@ function IdeaImage({ path, onOpen }: { path: string; onOpen: (url: string) => vo
   const url = useImageUrl(path)
   if (!url) return <div className="-mx-4 -mt-4 mb-3 h-44 animate-pulse rounded-t-2xl bg-baby-100" />
   return (
-    <button type="button" onClick={() => onOpen(url)} className="-mx-4 -mt-4 mb-3 block w-[calc(100%+2rem)]">
+    <button type="button" onClick={() => onOpen(url)} aria-label="Foto groß anzeigen" className="-mx-4 -mt-4 mb-3 block w-[calc(100%+2rem)]">
       <img src={url} alt="" loading="lazy" className="h-44 w-full rounded-t-2xl object-cover" />
     </button>
   )
@@ -161,30 +171,38 @@ function IdeaForm({ idea, onClose, onSaved }: { idea: Idea | null; onClose: () =
 
   async function save(e: FormEvent) {
     e.preventDefault()
+    setError('')
+    if (!title.trim()) { setError('Bitte einen Titel eingeben.'); return }
     const cost_cents = cost.trim() ? parseEuro(cost) : null
     if (cost.trim() && cost_cents === null) { setError('Bitte einen gültigen Betrag eingeben.'); return }
     let link = url.trim()
     if (link && !/^https?:\/\//i.test(link)) link = 'https://' + link
     setBusy(true)
     let image_path = removeImage ? null : idea?.image_path ?? null
+    let uploaded: string | null = null
     try {
-      if (file) image_path = await uploadImage(event.id, file)
+      if (file) image_path = uploaded = await uploadImage(event.id, file)
     } catch (err) {
       setError('Foto-Upload fehlgeschlagen: ' + (err as Error).message); setBusy(false); return
     }
     const row = { title: title.trim(), category, description: description.trim() || null, url: link || null, cost_cents, cost_type: costType, image_path }
-    const { error } = idea
-      ? await supabase.from('ideas').update(row).eq('id', idea.id)
-      : await supabase.from('ideas').insert({ ...row, event_id: event.id })
+    const { data, error } = idea
+      ? await supabase.from('ideas').update(row).eq('id', idea.id).select('id')
+      : await supabase.from('ideas').insert({ ...row, event_id: event.id }).select('id')
     setBusy(false)
-    if (error) { setError(error.message); return }
+    if (error || !data?.length) {
+      if (uploaded) await deleteImage(uploaded) // hochgeladenes Foto nicht verwaist liegen lassen
+      setError(error?.message ?? 'Speichern hat nicht geklappt. Bitte nochmal versuchen.')
+      return
+    }
     if (idea?.image_path && idea.image_path !== image_path) await deleteImage(idea.image_path)
     onSaved(); onClose()
   }
 
   async function del() {
     if (!idea || !confirm('Idee löschen?')) return
-    await supabase.from('ideas').delete().eq('id', idea.id)
+    const err = deleteError(await supabase.from('ideas').delete().eq('id', idea.id).select('id'))
+    if (err) { setError(err); return }
     if (idea.image_path) await deleteImage(idea.image_path)
     onSaved(); onClose()
   }
@@ -212,7 +230,7 @@ function IdeaForm({ idea, onClose, onSaved }: { idea: Idea | null; onClose: () =
             </label>
           )}
         </div>
-        <Input label="Link" type="url" inputMode="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" />
+        <Input label="Link" type="text" inputMode="url" autoCapitalize="none" autoCorrect="off" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" />
         <div className="grid grid-cols-2 gap-3">
           <Input label="Kosten (€)" inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} placeholder="z. B. 35" />
           <Select label="Pro" value={costType} onChange={(e) => setCostType(e.target.value as 'per_person' | 'total')}>
