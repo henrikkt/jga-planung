@@ -1,0 +1,246 @@
+import { useState, type FormEvent } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { supabase } from '../lib/supabase'
+import { useEvent } from '../lib/event'
+import { useUserId } from '../lib/session'
+import { useRows } from '../lib/useRows'
+import { daysUntil, fmtDate, fmtTime, fmtWeekday } from '../lib/format'
+import type { AgendaItem, Invite, Poll, PollVote, Rsvp, Task } from '../lib/types'
+import { Button, Card, ErrorText, Input, Select, Sheet } from '../ui'
+
+const RSVP_LABEL: Record<string, string> = { yes: '✅ Dabei', maybe: '🤔 Vielleicht', no: '❌ Nicht dabei' }
+
+export default function OverviewPage() {
+  const { event, members, me, isOrganizer, name, reloadEvent, reloadMembers } = useEvent()
+  const userId = useUserId()
+  const navigate = useNavigate()
+  const { rows: polls } = useRows<Poll>('polls', event.id)
+  const { rows: votes } = useRows<PollVote>('poll_votes', event.id)
+  const { rows: tasks } = useRows<Task>('tasks', event.id)
+  const { rows: agenda } = useRows<AgendaItem>('agenda_items', event.id, { column: 'starts_at' })
+  const [editOpen, setEditOpen] = useState(false)
+  const [profileOpen, setProfileOpen] = useState(false)
+
+  const days = event.start_date ? daysUntil(event.start_date) : null
+  const openPolls = polls.filter((p) => !p.closed && !(p.closes_at && new Date(p.closes_at) < new Date()))
+  const unvoted = openPolls.filter((p) => !votes.some((v) => v.poll_id === p.id && v.user_id === userId))
+  const myTasks = tasks.filter((t) => !t.done && t.assignee === userId)
+  const nextItem = agenda.find((a) => new Date(a.ends_at ?? a.starts_at) >= new Date())
+
+  async function leave() {
+    if (!confirm('Wirklich aus dieser Planung austreten?')) return
+    await supabase.from('memberships').delete().eq('event_id', event.id).eq('user_id', userId)
+    navigate('/')
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <a href="#/" className="text-sm text-pink-700">← Alle Planungen</a>
+          <h1 className="text-2xl font-bold">{event.name}</h1>
+          <p className="text-gray-600">
+            {event.start_date ? fmtDate(event.start_date) : 'Datum noch offen'}
+            {event.end_date && event.end_date !== event.start_date ? ` – ${fmtDate(event.end_date)}` : ''}
+            {event.location ? ` · ${event.location}` : ''}
+          </p>
+        </div>
+        {isOrganizer && <Button variant="secondary" onClick={() => setEditOpen(true)}>Bearbeiten</Button>}
+      </div>
+
+      {days !== null && days >= 0 && (
+        <Card className="bg-gradient-to-br from-pink-500 to-rose-500 text-center text-white ring-0">
+          <div className="text-5xl font-bold">{days === 0 ? '🎉' : days}</div>
+          <div>{days === 0 ? 'Heute ist es so weit!' : days === 1 ? 'Tag bis zum großen Tag' : 'Tage bis zum großen Tag'}</div>
+        </Card>
+      )}
+
+      <div className="grid grid-cols-2 gap-3">
+        <Link to="umfragen"><Card className="h-full">
+          <div className="text-2xl font-bold text-pink-700">{unvoted.length}</div>
+          <div className="text-sm text-gray-600">{unvoted.length === 1 ? 'Umfrage wartet' : 'Umfragen warten'} auf deine Stimme</div>
+        </Card></Link>
+        <Link to="aufgaben"><Card className="h-full">
+          <div className="text-2xl font-bold text-pink-700">{myTasks.length}</div>
+          <div className="text-sm text-gray-600">offene Aufgaben für dich</div>
+        </Card></Link>
+      </div>
+
+      {nextItem && (
+        <Link to="ablauf" className="block"><Card>
+          <div className="text-xs font-medium uppercase text-pink-700">Als Nächstes</div>
+          <div className="font-semibold">{nextItem.title}</div>
+          <div className="text-sm text-gray-600">{fmtWeekday(nextItem.starts_at)}, {fmtTime(nextItem.starts_at)} Uhr{nextItem.location ? ` · ${nextItem.location}` : ''}</div>
+        </Card></Link>
+      )}
+
+      <InviteCard />
+
+      <Card>
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="font-semibold">Mitglieder ({members.length})</h2>
+          <Button variant="secondary" className="!py-1.5 text-sm" onClick={() => setProfileOpen(true)}>Meine Angaben</Button>
+        </div>
+        <ul className="divide-y divide-rose-50">
+          {members.map((m) => (
+            <li key={m.user_id} className="flex items-center justify-between gap-2 py-2">
+              <div className="min-w-0">
+                <div className="font-medium">
+                  {name(m.user_id)}{m.user_id === userId && ' (du)'}
+                  {m.role === 'organizer' && <span className="ml-2 rounded-full bg-pink-100 px-2 py-0.5 text-xs text-pink-700">Orga</span>}
+                </div>
+                {m.dietary && <div className="truncate text-xs text-gray-500">🍽️ {m.dietary}</div>}
+              </div>
+              <div className="flex shrink-0 items-center gap-1">
+                <span className="text-sm text-gray-600">{m.rsvp ? RSVP_LABEL[m.rsvp] : '–'}</span>
+                {isOrganizer && m.user_id !== userId && <MemberMenu userId={m.user_id} role={m.role} onChange={reloadMembers} />}
+              </div>
+            </li>
+          ))}
+        </ul>
+      </Card>
+
+      <div className="flex justify-center gap-4 pt-2 text-sm">
+        <button onClick={leave} className="text-gray-500 underline">Austreten</button>
+        {isOrganizer && <DeleteEvent />}
+      </div>
+
+      <EditEvent open={editOpen} onClose={() => setEditOpen(false)} onSaved={reloadEvent} />
+      {me && <MyProfile open={profileOpen} onClose={() => setProfileOpen(false)} rsvp={me.rsvp} dietary={me.dietary ?? ''} onSaved={reloadMembers} />}
+    </div>
+  )
+}
+
+function InviteCard() {
+  const { event, isOrganizer } = useEvent()
+  const { rows: invites, reload } = useRows<Invite>('invites', isOrganizer ? event.id : undefined, { column: 'created_at', ascending: false })
+  const [copied, setCopied] = useState(false)
+  const active = invites.find((i) => !i.revoked)
+
+  if (!isOrganizer) return null
+  const link = active ? `${location.origin}${location.pathname}#/einladung/${active.token}` : ''
+
+  async function createInvite() {
+    await supabase.from('invites').insert({ event_id: event.id })
+    reload()
+  }
+  async function revoke() {
+    if (!active || !confirm('Link ungültig machen? Wer schon Mitglied ist, bleibt Mitglied.')) return
+    await supabase.from('invites').update({ revoked: true }).eq('id', active.id)
+    reload()
+  }
+  async function copy() {
+    await navigator.clipboard.writeText(link)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 2000)
+  }
+  const waText = encodeURIComponent(`Hier planen wir alles gemeinsam 🥂 Einfach Link öffnen, Konto anlegen und los geht's:\n${link}`)
+
+  return (
+    <Card>
+      <h2 className="mb-1 font-semibold">Einladen</h2>
+      <p className="mb-3 text-sm text-gray-600">Teile den Link in eurer WhatsApp-Gruppe. Wer ihn öffnet und sich anmeldet, ist dabei. <b>Nicht an die Braut schicken 😉</b></p>
+      {active ? (
+        <div className="space-y-2">
+          <div className="break-all rounded-xl bg-rose-50 p-2 text-xs text-gray-700">{link}</div>
+          <div className="grid grid-cols-2 gap-2">
+            <a href={`https://wa.me/?text=${waText}`} target="_blank" rel="noreferrer"
+              className="rounded-xl bg-green-600 px-4 py-2.5 text-center font-medium text-white">WhatsApp</a>
+            <Button variant="secondary" onClick={copy}>{copied ? 'Kopiert ✓' : 'Kopieren'}</Button>
+          </div>
+          <button onClick={revoke} className="text-xs text-gray-500 underline">Link zurückziehen</button>
+        </div>
+      ) : <Button onClick={createInvite} className="w-full">Einladungslink erstellen</Button>}
+    </Card>
+  )
+}
+
+function MemberMenu({ userId, role, onChange }: { userId: string; role: string; onChange: () => void }) {
+  const { event, name } = useEvent()
+  async function act(v: string) {
+    if (v === 'organizer' || v === 'member') {
+      await supabase.rpc('set_member_role', { p_event: event.id, p_user: userId, p_role: v })
+    } else if (v === 'remove') {
+      if (!confirm(`${name(userId)} wirklich entfernen?`)) return
+      await supabase.from('memberships').delete().eq('event_id', event.id).eq('user_id', userId)
+    }
+    onChange()
+  }
+  return (
+    <select value="" onChange={(e) => act(e.target.value)} className="w-8 rounded-lg bg-transparent text-gray-500" aria-label="Optionen">
+      <option value="">⋯</option>
+      {role === 'member' ? <option value="organizer">Zur Orga machen</option> : <option value="member">Orga-Rechte entziehen</option>}
+      <option value="remove">Entfernen</option>
+    </select>
+  )
+}
+
+function DeleteEvent() {
+  const { event } = useEvent()
+  const navigate = useNavigate()
+  async function del() {
+    if (prompt(`Zum endgültigen Löschen bitte „${event.name}“ eintippen:`) !== event.name) return
+    await supabase.from('events').delete().eq('id', event.id)
+    navigate('/')
+  }
+  return <button onClick={del} className="text-red-600 underline">Planung löschen</button>
+}
+
+function EditEvent({ open, onClose, onSaved }: { open: boolean; onClose: () => void; onSaved: () => void }) {
+  const { event } = useEvent()
+  const [name, setName] = useState(event.name)
+  const [start, setStart] = useState(event.start_date ?? '')
+  const [end, setEnd] = useState(event.end_date ?? '')
+  const [loc, setLoc] = useState(event.location ?? '')
+  const [error, setError] = useState('')
+  async function save(e: FormEvent) {
+    e.preventDefault()
+    const { error } = await supabase.from('events').update({
+      name: name.trim(), start_date: start || null, end_date: end || start || null, location: loc.trim() || null,
+    }).eq('id', event.id)
+    if (error) { setError(error.message); return }
+    onSaved(); onClose()
+  }
+  return (
+    <Sheet open={open} onClose={onClose} title="Planung bearbeiten">
+      <form onSubmit={save} className="space-y-3">
+        <Input label="Name" value={name} onChange={(e) => setName(e.target.value)} required />
+        <div className="grid grid-cols-2 gap-3">
+          <Input label="Von" type="date" value={start} onChange={(e) => setStart(e.target.value)} />
+          <Input label="Bis" type="date" value={end} onChange={(e) => setEnd(e.target.value)} />
+        </div>
+        <Input label="Ort" value={loc} onChange={(e) => setLoc(e.target.value)} />
+        <ErrorText>{error}</ErrorText>
+        <Button type="submit" className="w-full">Speichern</Button>
+      </form>
+    </Sheet>
+  )
+}
+
+function MyProfile({ open, onClose, rsvp, dietary, onSaved }: { open: boolean; onClose: () => void; rsvp: Rsvp; dietary: string; onSaved: () => void }) {
+  const { event } = useEvent()
+  const userId = useUserId()
+  const [r, setR] = useState<string>(rsvp ?? '')
+  const [d, setD] = useState(dietary)
+  async function save(e: FormEvent) {
+    e.preventDefault()
+    await supabase.from('memberships').update({ rsvp: r || null, dietary: d.trim() || null })
+      .eq('event_id', event.id).eq('user_id', userId)
+    onSaved(); onClose()
+  }
+  return (
+    <Sheet open={open} onClose={onClose} title="Meine Angaben">
+      <form onSubmit={save} className="space-y-3">
+        <Select label="Bist du dabei?" value={r} onChange={(e) => setR(e.target.value)}>
+          <option value="">Noch unklar</option>
+          <option value="yes">✅ Dabei</option>
+          <option value="maybe">🤔 Vielleicht</option>
+          <option value="no">❌ Nicht dabei</option>
+        </Select>
+        <Input label="Essen / Allergien (freiwillig)" placeholder="z. B. vegetarisch, keine Nüsse" value={d} onChange={(e) => setD(e.target.value)} />
+        <p className="text-xs text-gray-500">Nur für Mitglieder dieser Planung sichtbar.</p>
+        <Button type="submit" className="w-full">Speichern</Button>
+      </form>
+    </Sheet>
+  )
+}
