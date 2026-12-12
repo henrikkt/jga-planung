@@ -13,9 +13,6 @@ export default function HomePage() {
   const [events, setEvents] = useState<EventRow[] | null>(null)
   const [open, setOpen] = useState(false)
   const [name, setName] = useState('')
-  const [start, setStart] = useState('')
-  const [end, setEnd] = useState('')
-  const [location, setLocation] = useState('')
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -27,7 +24,7 @@ export default function HomePage() {
     e.preventDefault()
     setError('')
     const { data, error } = await supabase.rpc('create_event', {
-      p_name: name.trim(), p_start: start || null, p_end: end || start || null, p_location: location.trim() || null,
+      p_name: name.trim(), p_start: null, p_end: null, p_location: null,
     })
     if (error) { setError(error.message); return }
     navigate(`/e/${data}`)
@@ -69,12 +66,7 @@ export default function HomePage() {
       <Sheet open={open} onClose={() => setOpen(false)} title="Neue Planung">
         <form onSubmit={create} className="space-y-3">
           <Input label="Name" placeholder="z. B. JGA Anna" value={name} onChange={(e) => setName(e.target.value)} required />
-          <div className="grid grid-cols-2 gap-3">
-            <Input label="Von (optional)" type="date" value={start} onChange={(e) => setStart(e.target.value)} />
-            <Input label="Bis (optional)" type="date" value={end} onChange={(e) => setEnd(e.target.value)} />
-          </div>
-          <Input label="Ort (optional)" placeholder="z. B. Hamburg" value={location} onChange={(e) => setLocation(e.target.value)} />
-          <p className="text-xs text-gray-500">Datum noch unklar? Einfach leer lassen und eine Terminumfrage starten.</p>
+          <p className="text-sm text-gray-600">Datum und Ort findet ihr gemeinsam – per Terminumfrage und Ideensammlung. Sobald es feststeht, trägt die Orga es auf der Startseite ein.</p>
           <ErrorText>{error}</ErrorText>
           <Button type="submit" className="w-full">Anlegen</Button>
         </form>

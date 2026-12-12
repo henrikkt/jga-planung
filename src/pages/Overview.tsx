@@ -49,6 +49,16 @@ export default function OverviewPage() {
         {isOrganizer && <Button variant="secondary" onClick={() => setEditOpen(true)}>Bearbeiten</Button>}
       </div>
 
+      {isOrganizer && (!event.start_date || !event.location) && (
+        <Card className="border-2 border-dashed border-baby-200 !shadow-none">
+          <p className="text-sm text-gray-700">
+            {!event.start_date && !event.location ? 'Datum und Ort stehen noch nicht fest.' : !event.start_date ? 'Das Datum steht noch nicht fest.' : 'Der Ort steht noch nicht fest.'}
+            {' '}Findet es gemeinsam über <a href="#" onClick={(e) => { e.preventDefault(); navigate('umfragen') }} className="text-baby-700 underline">Abstimmen</a> und trag es dann hier ein.
+          </p>
+          <Button variant="secondary" className="mt-2 w-full" onClick={() => setEditOpen(true)}>{!event.start_date ? '📅 Datum & Ort festlegen' : '📍 Ort festlegen'}</Button>
+        </Card>
+      )}
+
       {days !== null && days >= 0 && (
         <Card className="bg-gradient-to-br from-baby-200 to-baby-400 text-center text-baby-900 ring-0">
           <div className="text-5xl font-bold">{days === 0 ? '🎉' : days}</div>
