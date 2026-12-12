@@ -66,3 +66,24 @@ export async function signUp(username: string, pin: string) {
 export async function signOut() {
   await supabase.auth.signOut()
 }
+
+/** Eigene PIN ändern (man ist eingeloggt) */
+export async function changePin(pin: string) {
+  if (!isValidPin(pin)) throw new Error(`Die PIN muss aus genau ${PIN_LENGTH} Ziffern bestehen.`)
+  const { data, error } = await supabase.auth.updateUser({ password: toPassword(pin) })
+  if (error) {
+    const m = error.message.toLowerCase()
+    if (m.includes('same') || m.includes('different')) throw new Error('Das ist schon deine aktuelle PIN.')
+    if (m.includes('reauth') || m.includes('nonce') || m.includes('current password')) {
+      throw new Error('Supabase verlangt eine erneute Bestätigung. In Supabase unter Authentication → Email „Secure password change“ ausschalten.')
+    }
+    throw new Error(translate(error.message))
+  }
+  if (data.user) await supabase.from('profiles').update({ must_change_pin: false }).eq('id', data.user.id)
+}
+
+/** Zufällige 6-stellige Einmal-PIN für den Reset durch die Orga */
+export function randomPin() {
+  const n = crypto.getRandomValues(new Uint32Array(1))[0] % 10 ** PIN_LENGTH
+  return String(n).padStart(PIN_LENGTH, '0')
+}

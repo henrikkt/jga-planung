@@ -15,7 +15,7 @@ export default function AgendaPage() {
   const { rows: comments, reload: reloadComments } = useRows<Comment>('comments', event.id)
   const [editing, setEditing] = useState<AgendaItem | 'new' | null>(null)
   const nameOf = (id: string | null) => (id ? name(id) : undefined)
-  const exportAll = () => downloadIcs(agendaToIcs(items, event.name, nameOf), `Ablauf ${event.name}`)
+  const exportAll = () => downloadIcs(agendaToIcs(items, event.name, nameOf), "Ablauf")
   const exportOne = (it: AgendaItem) => downloadIcs(agendaToIcs([it], event.name, nameOf), it.title)
 
   const days = new Map<string, AgendaItem[]>()

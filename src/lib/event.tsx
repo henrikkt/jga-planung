@@ -13,6 +13,7 @@ interface EventCtx {
   name: (userId: string | null | undefined) => string
   reloadEvent: () => Promise<void>
   reloadMembers: () => Promise<void>
+  reloadProfiles: () => void
 }
 
 const Ctx = createContext<EventCtx | null>(null)
@@ -33,17 +34,19 @@ export function EventProvider({ eventId, children, fallback }: { eventId: string
   useEffect(() => { reloadEvent() }, [reloadEvent])
 
   const memberIds = members.map((m) => m.user_id).sort().join(',')
+  const [profilesTick, setProfilesTick] = useState(0)
+  const reloadProfiles = useCallback(() => setProfilesTick((t) => t + 1), [])
   useEffect(() => {
     if (!memberIds) return
     let cancelled = false
-    supabase.from('profiles').select('id, username').in('id', memberIds.split(',')).then(({ data }) => {
+    supabase.from('profiles').select('id, username, paypal_me').in('id', memberIds.split(',')).then(({ data }) => {
       if (cancelled) return
       const map: Record<string, Profile> = {}
       for (const p of (data ?? []) as Profile[]) map[p.id] = p
       setProfiles(map)
     })
     return () => { cancelled = true }
-  }, [memberIds])
+  }, [memberIds, profilesTick])
 
   const value = useMemo<EventCtx | null>(() => {
     if (!event) return null
@@ -52,9 +55,9 @@ export function EventProvider({ eventId, children, fallback }: { eventId: string
       event, members, profiles, me,
       isOrganizer: me?.role === 'organizer',
       name: (id) => (id ? profiles[id]?.username ?? '…' : '–'),
-      reloadEvent, reloadMembers,
+      reloadEvent, reloadMembers, reloadProfiles,
     }
-  }, [event, members, profiles, userId, reloadEvent, reloadMembers])
+  }, [event, members, profiles, userId, reloadEvent, reloadMembers, reloadProfiles])
 
   if (state !== 'ok' || !value) return <>{fallback(state === 'missing' ? 'missing' : 'loading')}</>
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>

@@ -12,13 +12,14 @@ import TasksPage from './pages/Tasks'
 import ExpensesPage from './pages/Expenses'
 import PrivacyPage from './pages/Privacy'
 import { Empty } from './ui'
+import { PinGate } from './PinGate'
 
 function RequireAuth() {
   const { session, ready } = useSession()
   const location = useLocation()
   if (!ready) return <Loading />
   if (!session) return <Navigate to={`/login?next=${encodeURIComponent(location.pathname)}`} replace />
-  return <Outlet />
+  return <><Outlet /><PinGate /></>
 }
 
 function Loading() {

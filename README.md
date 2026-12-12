@@ -19,6 +19,8 @@ Ideen sammeln, abstimmen (inkl. Terminumfrage), Ablaufplan, Aufgaben & Packliste
    (Kommentare, anonyme Umfragen, Fotos – lässt vorhandene Daten unverändert).
 4. Danach genauso [`supabase/003_fixes.sql`](supabase/003_fixes.sql) ausführen
    (Sicherheitskorrekturen – lässt vorhandene Daten unverändert, mehrfaches Ausführen ist unschädlich).
+5. Danach [`supabase/004_infoboard_pin_kosten.sql`](supabase/004_infoboard_pin_kosten.sql) ausführen
+   (Infoboard, Braut-Steckbrief, PIN-Reset durch die Orga, PayPal, Ausgaben bearbeiten).
 
 ## Lokal entwickeln
 ```bash

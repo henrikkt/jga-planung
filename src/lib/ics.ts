@@ -33,7 +33,9 @@ function vevent(lines: string[]) {
 
 function itemLines(it: AgendaItem, eventName: string, who?: string) {
   const end = it.ends_at ?? new Date(new Date(it.starts_at).getTime() + 60 * 60 * 1000).toISOString()
-  const desc = [it.notes, who ? `Zuständig: ${who}` : null, eventName].filter(Boolean).join('\n')
+  // Bewusst ohne Name der Planung: Kalender sind oft auf dem Sperrbildschirm sichtbar oder geteilt
+  void eventName
+  const desc = [it.notes, who ? `Zuständig: ${who}` : null].filter(Boolean).join('\n')
   return vevent([
     `UID:${it.id}@jga-planung`,
     `DTSTAMP:${utc(new Date().toISOString())}`,
@@ -62,7 +64,8 @@ export function eventToIcs(ev: EventRow) {
     `DTSTAMP:${utc(new Date().toISOString())}`,
     `DTSTART;VALUE=DATE:${day(ev.start_date)}`,
     `DTEND;VALUE=DATE:${day(addDays(ev.end_date ?? ev.start_date, 1))}`,
-    `SUMMARY:${esc(ev.name)}`,
+    // Neutraler Titel, damit die Braut nichts im Kalender oder auf dem Sperrbildschirm sieht
+    `SUMMARY:${ev.start_date === ev.end_date || !ev.end_date ? 'Mädelstag 🥂' : 'Mädelswochenende 🥂'}`,
     ...(ev.location ? [`LOCATION:${esc(ev.location)}`] : []),
   ])])
 }

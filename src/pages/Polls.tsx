@@ -169,8 +169,77 @@ function PollCard({ poll, open, options, votes, anon, comments, reloadComments, 
         {canManage && <button onClick={toggleClosed} className="text-gray-600 underline">{open ? 'Abschließen' : 'Wieder öffnen'}</button>}
         {canManage && <button onClick={del} className="text-red-600 underline">Löschen</button>}
       </div>
+      {poll.kind === 'date' && isOrganizer && best > 0 && (
+        <SetEventDate poll={poll} options={options} score={score} best={best} wasOpen={open} onDone={onChange} />
+      )}
       <Comments targetType="poll" targetId={poll.id} comments={comments} onChange={reloadComments} />
     </Card>
+  )
+}
+
+/** Orga übernimmt das Ergebnis einer Terminumfrage als Datum der Planung */
+function SetEventDate({ poll, options, score, best, wasOpen, onDone }: {
+  poll: Poll; options: PollOption[]; score: (id: string) => number; best: number; wasOpen: boolean; onDone: () => void
+}) {
+  const { event, reloadEvent } = useEvent()
+  const dates = options.map((o) => o.label).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort()
+  const winner = options.filter((o) => score(o.id) === best).map((o) => o.label).sort()[0] ?? ''
+  const [open, setOpen] = useState(false)
+  const [start, setStart] = useState(winner)
+  const [end, setEnd] = useState(winner)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [announce, setAnnounce] = useState('')
+  const isSet = event.start_date === winner
+
+  async function apply() {
+    setError('')
+    if (!start) return
+    const until = end && end >= start ? end : start
+    setBusy(true)
+    const { data, error } = await supabase.from('events').update({ start_date: start, end_date: until }).eq('id', event.id).select('id')
+    if (error || !data?.length) { setBusy(false); setError(error?.message ?? 'Nur die Orga darf das Datum setzen.'); return }
+    if (wasOpen) await supabase.from('polls').update({ closed: true }).eq('id', poll.id)
+    setBusy(false)
+    await reloadEvent()
+    onDone()
+    setOpen(false)
+    const when = until === start ? fmtWeekday(start) : `${fmtWeekday(start)} bis ${fmtWeekday(until)}`
+    setAnnounce(`📅 Datum steht: ${when}! 🎉\nBitte schon mal freihalten.\n${location.origin}${location.pathname}#/e/${event.id}`)
+  }
+
+  if (announce) {
+    return (
+      <div className="mt-3 rounded-xl bg-green-50 p-3 text-sm text-green-900">
+        ✅ Datum ist eingetragen.
+        <a href={`https://wa.me/?text=${encodeURIComponent(announce)}`} target="_blank" rel="noreferrer" onClick={() => setAnnounce('')}
+          className="mt-2 block rounded-xl bg-green-600 px-4 py-2.5 text-center font-medium text-white">In WhatsApp verkünden</a>
+      </div>
+    )
+  }
+
+  if (!open) {
+    return (
+      <Button variant="secondary" className="mt-3 w-full" onClick={() => setOpen(true)}>
+        {isSet ? '✅ Als Datum übernommen – ändern' : '📅 Als Datum der Planung übernehmen'}
+      </Button>
+    )
+  }
+  return (
+    <div className="mt-3 space-y-2 rounded-xl bg-baby-50 p-3">
+      <Select label="Von" value={start} onChange={(e) => { setStart(e.target.value); if (end < e.target.value) setEnd(e.target.value) }}>
+        {dates.map((d) => <option key={d} value={d}>{fmtWeekday(d)}{d === winner ? ' 🏆' : ''}</option>)}
+      </Select>
+      <Select label="Bis" value={end} onChange={(e) => setEnd(e.target.value)}>
+        {dates.filter((d) => d >= start).map((d) => <option key={d} value={d}>{fmtWeekday(d)}</option>)}
+      </Select>
+      <p className="text-xs text-gray-500">Die Umfrage wird dabei abgeschlossen. Danach kannst du das Datum per WhatsApp verkünden.</p>
+      <ErrorText>{error}</ErrorText>
+      <div className="grid grid-cols-2 gap-2">
+        <Button variant="ghost" onClick={() => setOpen(false)}>Abbrechen</Button>
+        <Button onClick={apply} disabled={busy}>Übernehmen</Button>
+      </div>
+    </div>
   )
 }
 

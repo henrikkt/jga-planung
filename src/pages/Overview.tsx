@@ -5,7 +5,12 @@ import { useEvent } from '../lib/event'
 import { useUserId } from '../lib/session'
 import { useRows } from '../lib/useRows'
 import { daysUntil, fmtDate, fmtTime, fmtWeekday } from '../lib/format'
-import type { AgendaItem, Invite, Poll, PollVote, Rsvp, Task } from '../lib/types'
+import type { AgendaItem, Expense, Idea, Invite, Poll, PollVote, Rsvp, Task } from '../lib/types'
+import { Announcements } from '../Announcements'
+import { BrideProfile } from '../BrideProfile'
+import { CostOutlook, MissingHelper } from '../StartWidgets'
+import { ChangePinForm } from '../PinGate'
+import { randomPin } from '../lib/auth'
 import { Button, Card, ErrorText, Input, Select, Sheet } from '../ui'
 import { downloadIcs, eventToIcs } from '../lib/ics'
 import { deleteError } from '../lib/db'
@@ -20,6 +25,8 @@ export default function OverviewPage() {
   const { rows: votes } = useRows<PollVote>('poll_votes', event.id)
   const { rows: tasks } = useRows<Task>('tasks', event.id)
   const { rows: agenda } = useRows<AgendaItem>('agenda_items', event.id, { column: 'starts_at' })
+  const { rows: ideas } = useRows<Idea>('ideas', event.id)
+  const { rows: expenses } = useRows<Expense>('expenses', event.id)
   const [editOpen, setEditOpen] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
 
@@ -72,7 +79,7 @@ export default function OverviewPage() {
         <Card className="bg-gradient-to-br from-baby-200 to-baby-400 text-center text-baby-900 ring-0">
           <div className="text-5xl font-bold">{days === 0 ? '🎉' : days}</div>
           <div>{days === 0 ? 'Heute ist es so weit!' : days === 1 ? 'Tag bis zum großen Tag' : 'Tage bis zum großen Tag'}</div>
-          <button onClick={() => { const ics = eventToIcs(event); if (ics) downloadIcs(ics, event.name) }}
+          <button onClick={() => { const ics = eventToIcs(event); if (ics) downloadIcs(ics, "Termin") }}
             className="mt-3 rounded-full bg-white/70 px-4 py-1.5 text-sm font-medium text-baby-900">📅 In meinen Kalender</button>
         </Card>
       )}
@@ -88,6 +95,10 @@ export default function OverviewPage() {
         </Card></Link>
       </div>
 
+      <Announcements />
+
+      <MissingHelper openPolls={openPolls} votes={votes} />
+
       {nextItem && (
         <Link to="ablauf" className="block"><Card>
           <div className="text-xs font-medium uppercase text-baby-700">Als Nächstes</div>
@@ -95,6 +106,10 @@ export default function OverviewPage() {
           <div className="text-sm text-gray-600">{fmtWeekday(nextItem.starts_at)}, {fmtTime(nextItem.starts_at)} Uhr{nextItem.location ? ` · ${nextItem.location}` : ''}</div>
         </Card></Link>
       )}
+
+      <CostOutlook ideas={ideas} expenses={expenses} />
+
+      <BrideProfile />
 
       <InviteCard />
 
@@ -195,6 +210,14 @@ function MemberMenu({ userId, role, onChange }: { userId: string; role: string; 
     if (error) { setError(error.message); return }
     onChange(); setOpen(false)
   }
+  const [newPin, setNewPin] = useState('')
+  async function resetPin() {
+    if (!confirm(`PIN von ${name(userId)} zurücksetzen? Sie bekommt eine vorläufige PIN und muss danach eine eigene wählen.`)) return
+    const pin = randomPin()
+    const { error } = await supabase.rpc('reset_member_pin', { p_event: event.id, p_user: userId, p_pin: pin })
+    if (error) { setError(error.message); return }
+    setNewPin(pin)
+  }
   async function remove() {
     if (!confirm(`${name(userId)} wirklich aus der Planung entfernen? Sie sieht danach nichts mehr.`)) return
     const { error } = await supabase.from('memberships').delete().eq('event_id', event.id).eq('user_id', userId)
@@ -204,15 +227,26 @@ function MemberMenu({ userId, role, onChange }: { userId: string; role: string; 
   return (
     <>
       <button onClick={() => setOpen(true)} className="rounded-lg bg-baby-50 px-2 py-1 text-sm text-baby-800 ring-1 ring-baby-200" aria-label="Verwalten">Verwalten</button>
-      <Sheet open={open} onClose={() => setOpen(false)} title={name(userId)}>
+      <Sheet open={open} onClose={() => { setOpen(false); setNewPin('') }} title={name(userId)}>
+        {newPin ? (
+          <div className="space-y-3">
+            <p className="text-sm text-gray-700">Vorläufige PIN für <b>{name(userId)}</b>:</p>
+            <div className="rounded-xl bg-baby-50 py-4 text-center font-mono text-3xl tracking-[0.3em] text-baby-900">{newPin}</div>
+            <p className="text-sm text-gray-600">Schick sie ihr <b>privat</b> (nicht in die Gruppe). Beim nächsten Anmelden wählt sie eine eigene PIN.</p>
+            <a href={`https://wa.me/?text=${encodeURIComponent(`Deine vorläufige PIN für unsere Planung: ${newPin}\nBenutzername: ${name(userId)}\nNach dem Anmelden wählst du eine neue.\n${location.origin}${location.pathname}`)}`}
+              target="_blank" rel="noreferrer" className="block rounded-xl bg-green-600 px-4 py-2.5 text-center font-medium text-white">Per WhatsApp schicken</a>
+          </div>
+        ) : (
         <div className="space-y-2">
           {role === 'member'
             ? <Button variant="secondary" className="w-full" onClick={() => setRole('organizer')}>⭐ Zur Orga machen</Button>
             : <Button variant="secondary" className="w-full" onClick={() => setRole('member')}>Orga-Rechte entziehen</Button>}
+          <Button variant="secondary" className="w-full" onClick={resetPin}>🔑 PIN zurücksetzen</Button>
           <Button variant="danger" className="w-full ring-1 ring-red-200" onClick={remove}>🚫 Aus der Planung entfernen</Button>
           <p className="pt-1 text-xs text-gray-500">Tipp: Wer entfernt wurde, könnte über einen noch gültigen Einladungslink wieder beitreten. Dann im Bereich „Einladen“ den Link zurückziehen und einen neuen erstellen.</p>
           <ErrorText>{error}</ErrorText>
         </div>
+        )}
       </Sheet>
     </>
   )
@@ -269,17 +303,26 @@ function EditEvent({ open, onClose, onSaved }: { open: boolean; onClose: () => v
 }
 
 function MyProfile({ open, onClose, rsvp, dietary, onSaved }: { open: boolean; onClose: () => void; rsvp: Rsvp; dietary: string; onSaved: () => void }) {
-  const { event } = useEvent()
+  const { event, profiles, reloadProfiles } = useEvent()
   const userId = useUserId()
   const [r, setR] = useState<string>(rsvp ?? '')
   const [d, setD] = useState(dietary)
+  const [paypal, setPaypal] = useState(profiles[userId]?.paypal_me ?? '')
+  const [pinOpen, setPinOpen] = useState(false)
   const [error, setError] = useState('')
   async function save(e: FormEvent) {
     e.preventDefault()
     setError('')
+    const pp = paypal.trim().replace(/^(https?:\/\/)?(www\.)?paypal\.me\//i, '').replace(/\/.*$/, '')
+    if (pp && !/^[A-Za-z0-9]{1,30}$/.test(pp)) { setError('Der PayPal.me-Name darf nur Buchstaben und Ziffern enthalten.'); return }
     const { error } = await supabase.from('memberships').update({ rsvp: r || null, dietary: d.trim() || null })
       .eq('event_id', event.id).eq('user_id', userId)
     if (error) { setError(error.message); return }
+    if ((pp || null) !== (profiles[userId]?.paypal_me ?? null)) {
+      const { error: e2 } = await supabase.from('profiles').update({ paypal_me: pp || null }).eq('id', userId)
+      if (e2) { setError(e2.message); return }
+      reloadProfiles()
+    }
     onSaved(); onClose()
   }
   return (
@@ -293,9 +336,17 @@ function MyProfile({ open, onClose, rsvp, dietary, onSaved }: { open: boolean; o
         </Select>
         <Input label="Essen / Allergien (freiwillig)" placeholder="z. B. vegetarisch, keine Nüsse" value={d} onChange={(e) => setD(e.target.value)} />
         <p className="text-xs text-gray-500">Nur für Mitglieder dieser Planung sichtbar.</p>
+        <Input label="PayPal.me-Name (freiwillig)" placeholder="z. B. LisaMueller" value={paypal} onChange={(e) => setPaypal(e.target.value)}
+          autoCapitalize="none" autoCorrect="off" spellCheck={false} />
+        <p className="text-xs text-gray-500">Dann können dir andere bei „Kosten“ mit einem Tipp Geld schicken. Steht in deinem Link paypal.me/<b>Name</b>.</p>
         <ErrorText>{error}</ErrorText>
         <Button type="submit" className="w-full">Speichern</Button>
       </form>
+      <div className="mt-6 border-t border-baby-100 pt-4">
+        {pinOpen ? <ChangePinForm onDone={() => setPinOpen(false)} /> : (
+          <Button variant="ghost" className="w-full" onClick={() => setPinOpen(true)}>🔑 PIN ändern</Button>
+        )}
+      </div>
     </Sheet>
   )
 }

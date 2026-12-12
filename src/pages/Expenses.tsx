@@ -10,12 +10,13 @@ import type { Expense, ExpenseShare, Settlement } from '../lib/types'
 import { Button, Card, Empty, ErrorText, Input, PageHeader, Select, Sheet } from '../ui'
 
 export default function ExpensesPage() {
-  const { event, members, name, isOrganizer } = useEvent()
+  const { event, members, name, isOrganizer, profiles } = useEvent()
   const userId = useUserId()
   const { rows: expenses, reload: reloadX } = useRows<Expense>('expenses', event.id, { column: 'spent_on', ascending: false })
   const { rows: shares, reload: reloadS } = useRows<ExpenseShare>('expense_shares', event.id)
   const { rows: settlements, reload: reloadT } = useRows<Settlement>('settlements', event.id, { column: 'created_at', ascending: false })
   const [adding, setAdding] = useState(false)
+  const [editing, setEditing] = useState<Expense | null>(null)
   const [open, setOpen] = useState<string | null>(null)
   const reload = () => { reloadX(); reloadS(); reloadT() }
 
@@ -59,9 +60,15 @@ export default function ExpensesPage() {
             {transfers.map((t) => (
               <li key={t.from + t.to} className={`flex items-center justify-between gap-2 rounded-xl p-2 ${t.from === userId || t.to === userId ? 'bg-baby-50' : ''}`}>
                 <span className="text-sm"><b>{name(t.from)}</b> → <b>{name(t.to)}</b>: {euro(t.amount)}</span>
-                {(t.from === userId || t.to === userId || isOrganizer) && (
-                  <button onClick={() => markPaid(t)} className="shrink-0 rounded-full bg-green-100 px-2.5 py-1 text-xs text-green-800">Bezahlt ✓</button>
-                )}
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {t.from === userId && profiles[t.to]?.paypal_me && (
+                    <a href={`https://paypal.me/${profiles[t.to].paypal_me}/${(t.amount / 100).toFixed(2)}EUR`} target="_blank" rel="noreferrer"
+                      className="rounded-full bg-[#ffc439] px-2.5 py-1 text-xs font-semibold text-[#003087]">PayPal</a>
+                  )}
+                  {(t.from === userId || t.to === userId || isOrganizer) && (
+                    <button onClick={() => markPaid(t)} className="rounded-full bg-green-100 px-2.5 py-1 text-xs text-green-800">Bezahlt ✓</button>
+                  )}
+                </div>
               </li>
             ))}
           </ul>
@@ -97,7 +104,12 @@ export default function ExpensesPage() {
                   {open === x.id && (
                     <div className="mt-2 rounded-xl bg-baby-50 p-2 text-sm">
                       {xs.map((s) => <div key={s.user_id} className="flex justify-between"><span>{name(s.user_id)}</span><span>{euro(s.share_cents)}</span></div>)}
-                      {(x.created_by === userId || isOrganizer) && <button onClick={() => delExpense(x)} className="mt-2 text-red-600 underline">Löschen</button>}
+                      {(x.created_by === userId || isOrganizer) && (
+                        <div className="mt-2 flex gap-4">
+                          <button onClick={() => setEditing(x)} className="text-baby-700 underline">Bearbeiten</button>
+                          <button onClick={() => delExpense(x)} className="text-red-600 underline">Löschen</button>
+                        </div>
+                      )}
                     </div>
                   )}
                 </li>
@@ -124,20 +136,24 @@ export default function ExpensesPage() {
       )}
 
       {adding && <ExpenseForm onClose={() => setAdding(false)} onSaved={reload} />}
+      {editing && <ExpenseForm expense={editing} shares={shares.filter((x) => x.expense_id === editing.id)} onClose={() => setEditing(null)} onSaved={reload} />}
     </div>
   )
 }
 
-function ExpenseForm({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
+function ExpenseForm({ expense, shares, onClose, onSaved }: { expense?: Expense; shares?: ExpenseShare[]; onClose: () => void; onSaved: () => void }) {
   const { event, members, name } = useEvent()
   const userId = useUserId()
-  const [title, setTitle] = useState('')
-  const [amount, setAmount] = useState('')
-  const [paidBy, setPaidBy] = useState(userId)
-  const [date, setDate] = useState(todayLocal)
-  const [selected, setSelected] = useState<string[]>(members.filter((m) => m.rsvp !== 'no').map((m) => m.user_id))
-  const [custom, setCustom] = useState(false)
-  const [customAmounts, setCustomAmounts] = useState<Record<string, string>>({})
+  const toInput = (c: number) => (c / 100).toFixed(2).replace('.', ',')
+  const isCustomSplit = !!expense && !!shares?.length && shares.some((x) => Math.abs(x.share_cents - expense.amount_cents / shares.length) >= 1)
+  const [title, setTitle] = useState(expense?.title ?? '')
+  const [amount, setAmount] = useState(expense ? toInput(expense.amount_cents) : '')
+  const [paidBy, setPaidBy] = useState(expense?.paid_by ?? userId)
+  const [date, setDate] = useState(expense?.spent_on ?? todayLocal())
+  const [selected, setSelected] = useState<string[]>(shares?.length ? shares.map((x) => x.user_id) : members.filter((m) => m.rsvp !== 'no').map((m) => m.user_id))
+  const [custom, setCustom] = useState(isCustomSplit)
+  const [customAmounts, setCustomAmounts] = useState<Record<string, string>>(
+    isCustomSplit ? Object.fromEntries(shares!.map((x) => [x.user_id, toInput(x.share_cents)])) : {})
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -159,9 +175,13 @@ function ExpenseForm({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
       : preview
     if (custom && customSum !== cents) { setError(`Die Anteile ergeben ${euro(customSum)}, nicht ${euro(cents)}.`); return }
     setBusy(true)
-    const { error } = await supabase.rpc('create_expense', {
-      p_event: event.id, p_title: title.trim(), p_amount: cents, p_paid_by: paidBy, p_spent_on: date, p_shares: sharesArr,
-    })
+    const { error } = expense
+      ? await supabase.rpc('update_expense', {
+        p_id: expense.id, p_title: title.trim(), p_amount: cents, p_paid_by: paidBy, p_spent_on: date, p_shares: sharesArr,
+      })
+      : await supabase.rpc('create_expense', {
+        p_event: event.id, p_title: title.trim(), p_amount: cents, p_paid_by: paidBy, p_spent_on: date, p_shares: sharesArr,
+      })
     setBusy(false)
     if (error) { setError(error.message); return }
     onSaved(); onClose()
@@ -170,7 +190,7 @@ function ExpenseForm({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
   const toggle = (u: string) => setSelected((s) => (s.includes(u) ? s.filter((x) => x !== u) : [...s, u]))
 
   return (
-    <Sheet open onClose={onClose} title="Neue Ausgabe">
+    <Sheet open onClose={onClose} title={expense ? 'Ausgabe bearbeiten' : 'Neue Ausgabe'}>
       <form onSubmit={save} className="space-y-3">
         <Input label="Wofür?" value={title} onChange={(e) => setTitle(e.target.value)} required placeholder="z. B. Ferienwohnung Anzahlung" />
         <div className="grid grid-cols-2 gap-3">

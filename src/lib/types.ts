@@ -1,7 +1,7 @@
 export type Role = 'organizer' | 'member'
 export type Rsvp = 'yes' | 'maybe' | 'no' | null
 
-export interface Profile { id: string; username: string }
+export interface Profile { id: string; username: string; paypal_me: string | null }
 export interface EventRow {
   id: string; name: string; start_date: string | null; end_date: string | null
   location: string | null; created_by: string
@@ -56,3 +56,8 @@ export interface Comment {
   body: string; created_by: string; created_at: string
 }
 export interface AnonResult { poll_id: string; option_id: string; answer: 'yes' | 'maybe' | 'no'; votes: number; voters: number }
+export interface Announcement {
+  id: string; event_id: string; title: string; body: string | null; pinned: boolean
+  created_by: string; created_at: string; updated_at: string
+}
+export interface BrideProfile { event_id: string; data: Record<string, string>; updated_by: string | null; updated_at: string }
