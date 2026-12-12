@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useEvent } from '../lib/event'
 import { useUserId } from '../lib/session'
@@ -15,7 +16,11 @@ export default function ExpensesPage() {
   const { rows: expenses, reload: reloadX } = useRows<Expense>('expenses', event.id, { column: 'spent_on', ascending: false })
   const { rows: shares, reload: reloadS } = useRows<ExpenseShare>('expense_shares', event.id)
   const { rows: settlements, reload: reloadT } = useRows<Settlement>('settlements', event.id, { column: 'created_at', ascending: false })
-  const [adding, setAdding] = useState(false)
+  const location = useLocation()
+  const navigate = useNavigate()
+  const prefill = (location.state as { prefill?: { title: string; amount_cents: number | null } } | null)?.prefill
+  const [adding, setAdding] = useState(Boolean(prefill))
+  const closeAdd = () => { setAdding(false); if (prefill) navigate('.', { replace: true, state: null }) }
   const [editing, setEditing] = useState<Expense | null>(null)
   const [open, setOpen] = useState<string | null>(null)
   const reload = () => { reloadX(); reloadS(); reloadT() }
@@ -135,19 +140,21 @@ export default function ExpensesPage() {
         </>
       )}
 
-      {adding && <ExpenseForm onClose={() => setAdding(false)} onSaved={reload} />}
+      {adding && <ExpenseForm prefill={prefill} onClose={closeAdd} onSaved={reload} />}
       {editing && <ExpenseForm expense={editing} shares={shares.filter((x) => x.expense_id === editing.id)} onClose={() => setEditing(null)} onSaved={reload} />}
     </div>
   )
 }
 
-function ExpenseForm({ expense, shares, onClose, onSaved }: { expense?: Expense; shares?: ExpenseShare[]; onClose: () => void; onSaved: () => void }) {
+function ExpenseForm({ expense, shares, prefill, onClose, onSaved }: {
+  expense?: Expense; shares?: ExpenseShare[]; prefill?: { title: string; amount_cents: number | null }; onClose: () => void; onSaved: () => void
+}) {
   const { event, members, name } = useEvent()
   const userId = useUserId()
   const toInput = (c: number) => (c / 100).toFixed(2).replace('.', ',')
   const isCustomSplit = !!expense && !!shares?.length && shares.some((x) => Math.abs(x.share_cents - expense.amount_cents / shares.length) >= 1)
-  const [title, setTitle] = useState(expense?.title ?? '')
-  const [amount, setAmount] = useState(expense ? toInput(expense.amount_cents) : '')
+  const [title, setTitle] = useState(expense?.title ?? prefill?.title ?? '')
+  const [amount, setAmount] = useState(expense ? toInput(expense.amount_cents) : prefill?.amount_cents ? toInput(prefill.amount_cents) : '')
   const [paidBy, setPaidBy] = useState(expense?.paid_by ?? userId)
   const [date, setDate] = useState(expense?.spent_on ?? todayLocal())
   const [selected, setSelected] = useState<string[]>(shares?.length ? shares.map((x) => x.user_id) : members.filter((m) => m.rsvp !== 'no').map((m) => m.user_id))

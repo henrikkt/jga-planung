@@ -8,6 +8,7 @@ import type { AnonResult, Comment, Poll, PollOption, PollVote } from '../lib/typ
 import { Comments } from '../Comments'
 import { deleteError } from '../lib/db'
 import { Button, Card, Empty, ErrorText, Input, PageHeader, Select, Sheet, Textarea } from '../ui'
+import { Linkify } from '../Linkify'
 
 type Answer = PollVote['answer']
 
@@ -123,7 +124,7 @@ function PollCard({ poll, open, options, votes, anon, comments, reloadComments, 
         </div>
         <span className="shrink-0 rounded-full bg-baby-50 px-2 py-0.5 text-xs text-gray-600">{voterCount}/{members.length} 🙋</span>
       </div>
-      {poll.description && <p className="mb-2 whitespace-pre-wrap text-sm text-gray-700">{poll.description}</p>}
+      {poll.description && <p className="mb-2 whitespace-pre-wrap text-sm text-gray-700"><Linkify text={poll.description} /></p>}
 
       <div className="mt-2 space-y-2">
         {options.map((o) => {

@@ -1,7 +1,7 @@
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useEvent } from './lib/event'
-import { euro } from './lib/format'
-import type { Expense, Idea, Poll, PollVote } from './lib/types'
+import { euro, fmtTime, todayLocal, toLocalInput } from './lib/format'
+import type { AgendaItem, Expense, Idea, Poll, PollVote } from './lib/types'
 import { Card } from './ui'
 
 const appLink = (eventId: string) => `${location.origin}${location.pathname}#/e/${eventId}`
@@ -71,5 +71,46 @@ export function CostOutlook({ ideas, expenses }: { ideas: Idea[]; expenses: Expe
         <p className="mt-2 text-xs text-gray-500">Gerechnet mit {people} {people === 1 ? 'Person' : 'Personen'} ({yes ? 'Zusagen' : 'alle, die nicht abgesagt haben'}). Gesamtkosten werden aufgeteilt, der Anteil der Braut ist schon eingerechnet.</p>
       </Card>
     </Link>
+  )
+}
+
+/** Am großen Tag: was läuft gerade, was kommt als Nächstes */
+export function TodayCard({ agenda }: { agenda: AgendaItem[] }) {
+  const navigate = useNavigate()
+  const now = new Date()
+  const todayKey = todayLocal()
+  const endOf = (a: AgendaItem) => new Date(a.ends_at ?? new Date(new Date(a.starts_at).getTime() + 60 * 60 * 1000).toISOString())
+  const running = agenda.filter((a) => new Date(a.starts_at) <= now && now < endOf(a))
+  const upcoming = agenda.filter((a) => new Date(a.starts_at) > now && toLocalInput(a.starts_at).slice(0, 10) === todayKey).slice(0, 3)
+  const maps = (q: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`
+
+  return (
+    <Card className="bg-gradient-to-br from-baby-200 to-baby-400 ring-0">
+      <div className="mb-3 text-center text-baby-900">
+        <div className="text-3xl">🎉</div>
+        <div className="text-xl font-bold">Heute ist der große Tag!</div>
+      </div>
+      <div className="space-y-2">
+        {running.map((a) => (
+          <div key={a.id} className="rounded-xl bg-white p-3">
+            <div className="text-xs font-semibold uppercase text-green-700">● Läuft gerade</div>
+            <div className="font-semibold">{a.title}</div>
+            {a.location && <a href={maps(a.location)} target="_blank" rel="noreferrer" className="text-sm text-baby-700 underline">📍 {a.location}</a>}
+          </div>
+        ))}
+        {upcoming.map((a, i) => (
+          <div key={a.id} className="rounded-xl bg-white/80 p-3">
+            <div className="text-xs font-semibold uppercase text-baby-700">{i === 0 ? 'Als Nächstes' : 'Danach'} · {fmtTime(a.starts_at)} Uhr</div>
+            <div className="font-semibold">{a.title}</div>
+            {a.location && <a href={maps(a.location)} target="_blank" rel="noreferrer" className="text-sm text-baby-700 underline">📍 {a.location}</a>}
+          </div>
+        ))}
+        {!running.length && !upcoming.length && <p className="rounded-xl bg-white/80 p-3 text-sm text-gray-700">Für heute steht nichts mehr im Ablauf. Genießt es! 🥂</p>}
+      </div>
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <button onClick={() => navigate('ablauf')} className="rounded-xl bg-white/80 py-2 text-sm font-medium text-baby-900">📅 Ganzer Ablauf</button>
+        <button onClick={() => navigate('aufgaben', { state: { list: 'challenge' } })} className="rounded-xl bg-white/80 py-2 text-sm font-medium text-baby-900">🎯 Challenges</button>
+      </div>
+    </Card>
   )
 }

@@ -4,11 +4,11 @@ import { supabase } from '../lib/supabase'
 import { useEvent } from '../lib/event'
 import { useUserId } from '../lib/session'
 import { useRows } from '../lib/useRows'
-import { daysUntil, fmtDate, fmtTime, fmtWeekday } from '../lib/format'
+import { daysUntil, fmtDate, fmtTime, fmtWeekday, todayLocal } from '../lib/format'
 import type { AgendaItem, Expense, Idea, Invite, Poll, PollVote, Rsvp, Task } from '../lib/types'
 import { Announcements } from '../Announcements'
 import { BrideProfile } from '../BrideProfile'
-import { CostOutlook, MissingHelper } from '../StartWidgets'
+import { CostOutlook, MissingHelper, TodayCard } from '../StartWidgets'
 import { ChangePinForm } from '../PinGate'
 import { randomPin } from '../lib/auth'
 import { Button, Card, ErrorText, Input, Select, Sheet } from '../ui'
@@ -31,6 +31,8 @@ export default function OverviewPage() {
   const [profileOpen, setProfileOpen] = useState(false)
 
   const days = event.start_date ? daysUntil(event.start_date) : null
+  const today = todayLocal()
+  const isTheDay = !!event.start_date && event.start_date <= today && today <= (event.end_date ?? event.start_date)
   const openPolls = polls.filter((p) => !p.closed && !(p.closes_at && new Date(p.closes_at) < new Date()))
   const unvoted = openPolls.filter((p) => !votes.some((v) => v.poll_id === p.id && v.user_id === userId))
   const myTasks = tasks.filter((t) => !t.done && t.assignee === userId)
@@ -75,7 +77,9 @@ export default function OverviewPage() {
         </Card>
       )}
 
-      {days !== null && days >= 0 && (
+      {isTheDay && <TodayCard agenda={agenda} />}
+
+      {!isTheDay && days !== null && days >= 0 && (
         <Card className="bg-gradient-to-br from-baby-200 to-baby-400 text-center text-baby-900 ring-0">
           <div className="text-5xl font-bold">{days === 0 ? '🎉' : days}</div>
           <div>{days === 0 ? 'Heute ist es so weit!' : days === 1 ? 'Tag bis zum großen Tag' : 'Tage bis zum großen Tag'}</div>
@@ -99,7 +103,7 @@ export default function OverviewPage() {
 
       <MissingHelper openPolls={openPolls} votes={votes} />
 
-      {nextItem && (
+      {nextItem && !isTheDay && (
         <Link to="ablauf" className="block"><Card>
           <div className="text-xs font-medium uppercase text-baby-700">Als Nächstes</div>
           <div className="font-semibold">{nextItem.title}</div>

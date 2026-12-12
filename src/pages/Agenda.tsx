@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useEvent } from '../lib/event'
 import { useRows } from '../lib/useRows'
@@ -8,12 +9,17 @@ import { agendaToIcs, downloadIcs } from '../lib/ics'
 import { Comments } from '../Comments'
 import { deleteError } from '../lib/db'
 import { Button, Card, Empty, ErrorText, Input, PageHeader, Select, Sheet, Textarea } from '../ui'
+import { Linkify } from '../Linkify'
 
 export default function AgendaPage() {
   const { event, name } = useEvent()
   const { rows: items, reload } = useRows<AgendaItem>('agenda_items', event.id, { column: 'starts_at' })
   const { rows: comments, reload: reloadComments } = useRows<Comment>('comments', event.id)
-  const [editing, setEditing] = useState<AgendaItem | 'new' | null>(null)
+  const location = useLocation()
+  const navigate = useNavigate()
+  const prefill = (location.state as { prefill?: { title: string; notes: string } } | null)?.prefill
+  const [editing, setEditing] = useState<AgendaItem | 'new' | null>(prefill ? 'new' : null)
+  const closeForm = () => { setEditing(null); if (prefill) navigate('.', { replace: true, state: null }) }
   const nameOf = (id: string | null) => (id ? name(id) : undefined)
   const exportAll = () => downloadIcs(agendaToIcs(items, event.name, nameOf), "Ablauf")
   const exportOne = (it: AgendaItem) => downloadIcs(agendaToIcs([it], event.name, nameOf), it.title)
@@ -55,7 +61,7 @@ export default function AgendaPage() {
                           <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(it.location)}`} target="_blank" rel="noreferrer"
                             onClick={(e) => e.stopPropagation()} className="text-sm text-baby-700 underline">📍 {it.location}</a>
                         )}
-                        {it.notes && <p className="mt-1 whitespace-pre-wrap text-sm text-gray-700">{it.notes}</p>}
+                        {it.notes && <p className="mt-1 whitespace-pre-wrap text-sm text-gray-700"><Linkify text={it.notes} /></p>}
                         {it.responsible && <p className="mt-1 text-xs text-gray-500">Zuständig: {name(it.responsible)}</p>}
                         <div className="flex items-start justify-between gap-2">
                           <Comments targetType="agenda" targetId={it.id} comments={comments} onChange={reloadComments} />
@@ -70,19 +76,19 @@ export default function AgendaPage() {
           </section>
         ))}
       </div>
-      {editing && <AgendaForm item={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={reload} />}
+      {editing && <AgendaForm item={editing === 'new' ? null : editing} prefill={editing === 'new' ? prefill : undefined} onClose={closeForm} onSaved={reload} />}
     </div>
   )
 }
 
-function AgendaForm({ item, onClose, onSaved }: { item: AgendaItem | null; onClose: () => void; onSaved: () => void }) {
+function AgendaForm({ item, prefill, onClose, onSaved }: { item: AgendaItem | null; prefill?: { title: string; notes: string }; onClose: () => void; onSaved: () => void }) {
   const { event, members, name } = useEvent()
   const defaultStart = event.start_date ? `${event.start_date}T14:00` : ''
-  const [title, setTitle] = useState(item?.title ?? '')
+  const [title, setTitle] = useState(item?.title ?? prefill?.title ?? '')
   const [start, setStart] = useState(item ? toLocalInput(item.starts_at) : defaultStart)
   const [end, setEnd] = useState(item?.ends_at ? toLocalInput(item.ends_at) : '')
   const [loc, setLoc] = useState(item?.location ?? '')
-  const [notes, setNotes] = useState(item?.notes ?? '')
+  const [notes, setNotes] = useState(item?.notes ?? prefill?.notes ?? '')
   const [resp, setResp] = useState(item?.responsible ?? '')
   const [error, setError] = useState('')
 

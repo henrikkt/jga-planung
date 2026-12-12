@@ -6,6 +6,7 @@ import { useRows } from './lib/useRows'
 import { fmtDate } from './lib/format'
 import type { BrideProfile as BrideRow } from './lib/types'
 import { Button, Card, ErrorText, Sheet, Textarea } from './ui'
+import { Linkify } from './Linkify'
 
 const FIELDS: { key: string; label: string; placeholder: string }[] = [
   { key: 'nickname', label: '👰 Name / Spitzname', placeholder: 'z. B. Anni' },
@@ -44,7 +45,7 @@ export function BrideProfile() {
               {filled.map((f) => (
                 <div key={f.key}>
                   <dt className="text-xs font-medium text-gray-500">{f.label}</dt>
-                  <dd className="whitespace-pre-wrap text-sm text-gray-800">{data[f.key]}</dd>
+                  <dd className="whitespace-pre-wrap text-sm text-gray-800"><Linkify text={data[f.key]} /></dd>
                 </div>
               ))}
             </dl>

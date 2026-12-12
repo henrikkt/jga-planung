@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { useLocation } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useEvent } from '../lib/event'
 import { useUserId } from '../lib/session'
@@ -6,25 +7,29 @@ import { useRows } from '../lib/useRows'
 import { fmtDate, todayLocal } from '../lib/format'
 import { deleteError } from '../lib/db'
 import type { Task } from '../lib/types'
+import { TEMPLATES } from '../lib/templates'
+import { ChallengeGrid } from '../Challenges'
 import { Button, Card, Chip, Empty, ErrorText, Input, PageHeader, Select, Sheet } from '../ui'
 
 const LISTS: { key: Task['list_type']; label: string }[] = [
   { key: 'todo', label: '✅ To-dos' },
   { key: 'packing', label: '🎒 Packliste' },
   { key: 'shopping', label: '🛒 Einkaufen' },
+  { key: 'challenge', label: '🎯 Challenges' },
 ]
 
 export default function TasksPage() {
   const { event, name } = useEvent()
   const userId = useUserId()
   const { rows: tasks, reload } = useRows<Task>('tasks', event.id, { column: 'created_at' })
-  const [list, setList] = useState<Task['list_type']>('todo')
+  const location = useLocation()
+  const [list, setList] = useState<Task['list_type']>((location.state as { list?: Task['list_type'] } | null)?.list ?? 'todo')
   const [onlyMine, setOnlyMine] = useState(false)
   const [editing, setEditing] = useState<Task | 'new' | null>(null)
   const [quick, setQuick] = useState('')
 
   const visible = tasks
-    .filter((t) => t.list_type === list && (!onlyMine || t.assignee === userId))
+    .filter((t) => t.list_type === list && (list === 'challenge' || !onlyMine || t.assignee === userId))
     .sort((a, b) => Number(a.done) - Number(b.done) || (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999'))
 
   async function toggle(t: Task) {
@@ -47,6 +52,23 @@ export default function TasksPage() {
     reload()
   }
 
+  const [templBusy, setTemplBusy] = useState(false)
+  async function insertTemplate() {
+    const existing = new Set(tasks.filter((t) => t.list_type === list).map((t) => t.title.toLowerCase()))
+    const rows = TEMPLATES[list].filter((t) => !existing.has(t.toLowerCase())).map((title) => ({ event_id: event.id, title, list_type: list }))
+    if (!rows.length) { alert('Alle Vorschläge sind schon in der Liste.'); return }
+    setTemplBusy(true)
+    const { error } = await supabase.from('tasks').insert(rows)
+    setTemplBusy(false)
+    if (error) alert(error.message)
+    reload()
+  }
+  const templateButton = (
+    <button onClick={insertTemplate} disabled={templBusy} className="mt-3 w-full rounded-xl bg-white px-4 py-2.5 text-sm font-medium text-baby-800 ring-1 ring-baby-200 disabled:opacity-50">
+      ✨ {TEMPLATES[list].length} typische {list === 'todo' ? 'JGA-Aufgaben' : list === 'packing' ? 'Pack-Ideen' : list === 'shopping' ? 'Einkäufe' : 'Challenges'} einfügen
+    </button>
+  )
+
   const today = todayLocal()
   return (
     <div>
@@ -54,17 +76,24 @@ export default function TasksPage() {
       <div className="-mx-4 mb-3 flex gap-2 overflow-x-auto px-4">
         {LISTS.map((l) => <Chip key={l.key} active={list === l.key} onClick={() => setList(l.key)}>{l.label}</Chip>)}
       </div>
+      {list !== 'challenge' && (
       <label className="mb-3 flex items-center gap-2 text-sm text-gray-700">
         <input type="checkbox" checked={onlyMine} onChange={(e) => setOnlyMine(e.target.checked)} className="h-4 w-4 accent-baby-400" />
         Nur meine anzeigen
       </label>
+      )}
 
       <form onSubmit={addQuick} className="mb-4 flex gap-2">
-        <Input value={quick} onChange={(e) => setQuick(e.target.value)} placeholder={list === 'todo' ? 'Schnell hinzufügen …' : 'z. B. Sekt, Schärpe, Konfetti …'} />
+        <Input value={quick} onChange={(e) => setQuick(e.target.value)} placeholder={list === 'todo' ? 'Schnell hinzufügen …' : list === 'challenge' ? 'Neue Challenge …' : 'z. B. Sekt, Schärpe, Konfetti …'} />
         <Button type="submit" className="shrink-0" aria-label="Hinzufügen">+</Button>
       </form>
 
-      {visible.length === 0 ? <Empty>Hier ist noch nichts.</Empty> : (
+      {list === 'challenge' ? (
+        <>
+          <ChallengeGrid tasks={visible} onChange={reload} />
+          {templateButton}
+        </>
+      ) : visible.length === 0 ? <><Empty>Hier ist noch nichts.</Empty>{templateButton}</> : (
         <Card className="!p-0">
           <ul className="divide-y divide-baby-50">
             {visible.map((t) => (
@@ -87,6 +116,7 @@ export default function TasksPage() {
           </ul>
         </Card>
       )}
+      {list !== 'challenge' && visible.length > 0 && visible.length < 4 && templateButton}
       {editing && <TaskForm task={editing === 'new' ? null : editing} listType={list} onClose={() => setEditing(null)} onSaved={reload} />}
     </div>
   )

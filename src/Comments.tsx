@@ -4,6 +4,7 @@ import { useEvent } from './lib/event'
 import { useUserId } from './lib/session'
 import type { Comment } from './lib/types'
 import { deleteError } from './lib/db'
+import { Linkify } from './Linkify'
 
 function ago(iso: string) {
   const min = Math.round((Date.now() - new Date(iso).getTime()) / 60000)
@@ -56,7 +57,7 @@ export function Comments({ targetType, targetId, comments, onChange }: {
                 <span><b className="text-gray-700">{name(c.created_by)}</b> · {ago(c.created_at)}</span>
                 {(c.created_by === userId || isOrganizer) && <button type="button" onClick={() => del(c)} className="px-1 text-gray-400" aria-label="Kommentar löschen">✕</button>}
               </div>
-              <p className="whitespace-pre-wrap text-gray-800">{c.body}</p>
+              <p className="whitespace-pre-wrap text-gray-800"><Linkify text={c.body} /></p>
             </div>
           ))}
           <form onSubmit={send} className="flex gap-2">

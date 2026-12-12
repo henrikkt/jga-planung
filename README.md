@@ -21,6 +21,7 @@ Ideen sammeln, abstimmen (inkl. Terminumfrage), Ablaufplan, Aufgaben & Packliste
    (Sicherheitskorrekturen – lässt vorhandene Daten unverändert, mehrfaches Ausführen ist unschädlich).
 5. Danach [`supabase/004_infoboard_pin_kosten.sql`](supabase/004_infoboard_pin_kosten.sql) ausführen
    (Infoboard, Braut-Steckbrief, PIN-Reset durch die Orga, PayPal, Ausgaben bearbeiten).
+6. Danach [`supabase/005_challenges.sql`](supabase/005_challenges.sql) ausführen (Challenges / Bingo).
 
 ## Lokal entwickeln
 ```bash

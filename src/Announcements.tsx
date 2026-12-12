@@ -6,6 +6,7 @@ import { deleteError } from './lib/db'
 import { fmtDate } from './lib/format'
 import type { Announcement } from './lib/types'
 import { Button, Card, ErrorText, Input, Sheet, Textarea } from './ui'
+import { Linkify } from './Linkify'
 
 /** Infoboard: verbindliche Hinweise der Orga, angepinnte zuerst */
 export function Announcements() {
@@ -40,7 +41,7 @@ export function Announcements() {
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <div className="font-semibold">{a.pinned && '📌 '}{a.title}</div>
-                  {a.body && <p className="mt-1 whitespace-pre-wrap text-sm text-gray-700">{a.body}</p>}
+                  {a.body && <p className="mt-1 whitespace-pre-wrap text-sm text-gray-700"><Linkify text={a.body} /></p>}
                   <div className="mt-1 text-xs text-gray-500">{name(a.created_by)} · {fmtDate(a.updated_at, { day: '2-digit', month: '2-digit' })}</div>
                 </div>
                 {isOrganizer && <button onClick={() => setEditing(a)} className="shrink-0 px-1 text-gray-500" aria-label="Hinweis bearbeiten">✏️</button>}

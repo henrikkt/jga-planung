@@ -32,7 +32,8 @@ export interface AgendaItem {
 }
 export interface Task {
   id: string; event_id: string; title: string; assignee: string | null; due_date: string | null
-  done: boolean; list_type: 'todo' | 'packing' | 'shopping'; created_by: string; created_at: string
+  done: boolean; list_type: 'todo' | 'packing' | 'shopping' | 'challenge'; created_by: string; created_at: string
+  done_by: string | null; image_path: string | null
 }
 export interface Expense {
   id: string; event_id: string; title: string; amount_cents: number; paid_by: string

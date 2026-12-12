@@ -10,6 +10,7 @@ import { deleteImage, uploadImage, useImageUrl } from '../lib/images'
 import { Comments } from '../Comments'
 import { deleteError } from '../lib/db'
 import { Button, Card, Chip, Empty, ErrorText, Input, PageHeader, Select, Sheet, Textarea } from '../ui'
+import { Linkify } from '../Linkify'
 
 export default function IdeasPage() {
   const { event, isOrganizer, name } = useEvent()
@@ -40,10 +41,12 @@ export default function IdeasPage() {
     reloadReactions()
   }
 
+  const [booked, setBooked] = useState<Idea | null>(null)
   async function setStatus(idea: Idea, status: IdeaStatus) {
     const { error } = await supabase.from('ideas').update({ status }).eq('id', idea.id)
-    if (error) alert(error.message)
+    if (error) { alert(error.message); return }
     reload()
+    if (status === 'booked' && idea.status !== 'booked') setBooked(idea)
   }
 
   async function makePoll() {
@@ -93,7 +96,7 @@ export default function IdeasPage() {
                       <span>· von {name(idea.created_by)}</span>
                     </div>
                     <div className="text-lg font-semibold">{idea.title}</div>
-                    {idea.description && <p className="whitespace-pre-wrap text-sm text-gray-700">{idea.description}</p>}
+                    {idea.description && <p className="whitespace-pre-wrap text-sm text-gray-700"><Linkify text={idea.description} /></p>}
                     <div className="mt-1 flex flex-wrap gap-x-3 text-sm">
                       {idea.cost_cents != null && <span className="text-gray-700">💶 {euro(idea.cost_cents)} {idea.cost_type === 'per_person' ? 'p. P.' : 'gesamt'}</span>}
                       {idea.url && /^https?:\/\//i.test(idea.url) && <a href={idea.url} target="_blank" rel="noreferrer" className="truncate text-baby-700 underline">Link öffnen</a>}
@@ -133,6 +136,8 @@ export default function IdeasPage() {
         </div>
       )}
 
+      {booked && <BookedSheet idea={booked} onClose={() => setBooked(null)} />}
+
       {editing && <IdeaForm idea={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={reload} />}
     </div>
   )
@@ -145,6 +150,28 @@ function IdeaImage({ path, onOpen }: { path: string; onOpen: (url: string) => vo
     <button type="button" onClick={() => onOpen(url)} aria-label="Foto groß anzeigen" className="-mx-4 -mt-4 mb-3 block w-[calc(100%+2rem)]">
       <img src={url} alt="" loading="lazy" className="h-44 w-full rounded-t-2xl object-cover" />
     </button>
+  )
+}
+
+/** Nach „Gebucht“: direkt in Ablauf und Kosten übernehmen, ohne doppelt zu tippen */
+function BookedSheet({ idea, onClose }: { idea: Idea; onClose: () => void }) {
+  const { members } = useEvent()
+  const navigate = useNavigate()
+  const people = members.filter((m) => m.rsvp === 'yes').length || members.filter((m) => m.rsvp !== 'no').length || 1
+  const total = idea.cost_cents == null ? null : idea.cost_type === 'per_person' ? idea.cost_cents * people : idea.cost_cents
+  const notes = [idea.description, idea.url].filter(Boolean).join('\n')
+  return (
+    <Sheet open onClose={onClose} title="Gebucht! 🎉">
+      <p className="mb-4 text-gray-700">„{idea.title}“ ist gebucht. Gleich weiter eintragen?</p>
+      <div className="space-y-2">
+        <Button className="w-full" onClick={() => navigate('../ablauf', { state: { prefill: { title: idea.title, notes } } })}>📅 In den Ablauf übernehmen</Button>
+        <Button variant="secondary" className="w-full" onClick={() => navigate('../kosten', { state: { prefill: { title: idea.title, amount_cents: total } } })}>
+          💶 Als Ausgabe eintragen{total != null ? ` (${euro(total)})` : ''}
+        </Button>
+        {idea.cost_type === 'per_person' && total != null && <p className="text-xs text-gray-500">{euro(idea.cost_cents!)} × {people} Personen – kannst du im nächsten Schritt noch anpassen.</p>}
+        <Button variant="ghost" className="w-full" onClick={onClose}>Später</Button>
+      </div>
+    </Sheet>
   )
 }
 
