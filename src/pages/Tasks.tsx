@@ -32,10 +32,18 @@ export default function TasksPage() {
     .filter((t) => t.list_type === list && (list === 'challenge' || !onlyMine || t.assignee === userId))
     .sort((a, b) => Number(a.done) - Number(b.done) || (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999'))
 
+  // Sofort anzeigen und Doppeltippen abfangen (sonst springt das Häkchen erst nach der
+  // Antwort vom Server um, und ein zweiter Tipp macht es wieder rückgängig)
+  const [pending, setPending] = useState<Record<string, boolean>>({})
+  const unpend = (key: string) => setPending((p) => { const n = { ...p }; delete n[key]; return n })
   async function toggle(t: Task) {
-    const { error } = await supabase.from('tasks').update({ done: !t.done }).eq('id', t.id)
+    if (t.id in pending) return
+    const done = !t.done
+    setPending((p) => ({ ...p, [t.id]: done }))
+    const { error } = await supabase.from('tasks').update({ done }).eq('id', t.id)
     if (error) alert(error.message)
-    reload()
+    await reload()
+    unpend(t.id)
   }
   async function addQuick(e: FormEvent) {
     e.preventDefault()
@@ -47,25 +55,32 @@ export default function TasksPage() {
     reload()
   }
   async function claim(t: Task) {
+    const key = 'claim:' + t.id
+    if (key in pending) return
+    setPending((p) => ({ ...p, [key]: true }))
     const { error } = await supabase.from('tasks').update({ assignee: t.assignee === userId ? null : userId }).eq('id', t.id)
     if (error) alert(error.message)
-    reload()
+    await reload()
+    unpend(key)
   }
 
   const [templBusy, setTemplBusy] = useState(false)
+  const existingTitles = new Set(tasks.filter((t) => t.list_type === list).map((t) => t.title.toLowerCase()))
+  const missingTemplates = TEMPLATES[list].filter((t) => !existingTitles.has(t.toLowerCase()))
   async function insertTemplate() {
-    const existing = new Set(tasks.filter((t) => t.list_type === list).map((t) => t.title.toLowerCase()))
-    const rows = TEMPLATES[list].filter((t) => !existing.has(t.toLowerCase())).map((title) => ({ event_id: event.id, title, list_type: list }))
+    const rows = missingTemplates.map((title) => ({ event_id: event.id, title, list_type: list }))
     if (!rows.length) { alert('Alle Vorschläge sind schon in der Liste.'); return }
+    if (templBusy) return
     setTemplBusy(true)
     const { error } = await supabase.from('tasks').insert(rows)
-    setTemplBusy(false)
     if (error) alert(error.message)
-    reload()
+    await reload() // erst danach wieder freigeben, sonst landen die Vorschläge bei schnellem Tippen doppelt in der Liste
+    setTemplBusy(false)
   }
-  const templateButton = (
+  // Ausblenden, wenn schon alle Vorschläge in der Liste stehen
+  const templateButton = missingTemplates.length === 0 ? null : (
     <button onClick={insertTemplate} disabled={templBusy} className="mt-3 w-full rounded-xl bg-white px-4 py-2.5 text-sm font-medium text-baby-800 ring-1 ring-baby-200 disabled:opacity-50">
-      ✨ {TEMPLATES[list].length} typische {list === 'todo' ? 'JGA-Aufgaben' : list === 'packing' ? 'Pack-Ideen' : list === 'shopping' ? 'Einkäufe' : 'Challenges'} einfügen
+      ✨ {missingTemplates.length} typische {list === 'todo' ? 'JGA-Aufgaben' : list === 'packing' ? 'Pack-Ideen' : list === 'shopping' ? 'Einkäufe' : 'Challenges'} einfügen
     </button>
   )
 
@@ -100,7 +115,7 @@ export default function TasksPage() {
           <ul className="divide-y divide-baby-50">
             {visible.map((t) => (
               <li key={t.id} className="flex items-center gap-3 px-4 py-3">
-                <input type="checkbox" checked={t.done} onChange={() => toggle(t)} className="h-6 w-6 shrink-0 accent-baby-400" aria-label={`${t.title} erledigt`} />
+                <input type="checkbox" checked={pending[t.id] ?? t.done} onChange={() => toggle(t)} className="h-6 w-6 shrink-0 accent-baby-400" aria-label={`${t.title} erledigt`} />
                 <button className="min-w-0 flex-1 text-left" onClick={() => setEditing(t)}>
                   <div className={t.done ? 'text-gray-400 line-through' : 'font-medium'}>{t.title}</div>
                   <div className="text-xs text-gray-500">

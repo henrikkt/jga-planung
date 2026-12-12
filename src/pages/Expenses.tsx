@@ -222,7 +222,7 @@ function ExpenseForm({ expense, shares, prefill, onClose, onSaved }: {
                     {name(m.user_id)}
                   </label>
                   {on && (custom ? (
-                    <input inputMode="decimal" aria-label={`Anteil ${name(m.user_id)}`} className="w-24 rounded-lg border border-baby-200 px-2 py-1 text-right" placeholder="0,00"
+                    <input inputMode="decimal" aria-label={`Anteil ${name(m.user_id)}`} className="w-24 rounded-lg border border-baby-200 px-2 py-1 text-right text-base" placeholder="0,00"
                       value={customAmounts[m.user_id] ?? ''} onChange={(e) => setCustomAmounts((c) => ({ ...c, [m.user_id]: e.target.value }))} />
                   ) : <span className="text-sm text-gray-600">{euro(preview.find((p) => p.user_id === m.user_id)?.share_cents ?? 0)}</span>)}
                 </div>

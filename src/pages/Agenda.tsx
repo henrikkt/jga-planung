@@ -51,7 +51,8 @@ export default function AgendaPage() {
             <h2 className="mb-2 font-semibold capitalize text-baby-700">{fmtWeekday(day)}</h2>
             <ol className="relative space-y-3 border-l-2 border-baby-200 pl-4">
               {list.map((it) => {
-                const running = new Date(it.starts_at) <= now && now <= new Date(it.ends_at ?? it.starts_at)
+                // ohne Ende: wie auf der Startseite („Heute“) eine Stunde als „läuft gerade“ werten
+                const running = new Date(it.starts_at) <= now && now < (it.ends_at ? new Date(it.ends_at) : new Date(new Date(it.starts_at).getTime() + 60 * 60 * 1000))
                 return (
                   <li key={it.id} className="relative">
                     <span className={`absolute -left-[1.4rem] top-4 h-3 w-3 rounded-full ${running ? 'bg-green-500 ring-4 ring-green-100' : 'bg-baby-400'}`} />
@@ -74,7 +75,7 @@ export default function AgendaPage() {
                           </div>
                         )}
                         <div className="flex items-start justify-between gap-2">
-                          <Comments targetType="agenda" targetId={it.id} comments={comments} onChange={reloadComments} />
+                          <div className="min-w-0 flex-1"><Comments targetType="agenda" targetId={it.id} comments={comments} onChange={reloadComments} /></div>
                           <button onClick={(e) => { e.stopPropagation(); exportOne(it) }} className="mt-2 shrink-0 text-sm text-baby-700">📅 Kalender</button>
                         </div>
                       </Card>

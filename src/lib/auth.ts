@@ -74,9 +74,9 @@ export async function clearOfflineCache() {
 
 export async function signOut() {
   await clearOfflineCache()
-  // Ohne Netz scheitert das Abmelden auf dem Server – dann zumindest auf diesem Gerät abmelden
-  const { error } = await supabase.auth.signOut()
-  if (error) await supabase.auth.signOut({ scope: 'local' })
+  // Nur dieses Gerät abmelden (andere Handys/Laptops bleiben angemeldet).
+  // „local“ entfernt die Sitzung sofort, auch ohne Netz.
+  await supabase.auth.signOut({ scope: 'local' })
 }
 
 /** Konto löschen: persönliche Daten weg, gemeinsame Inhalte bleiben als „Ehemaliges Mitglied“ */

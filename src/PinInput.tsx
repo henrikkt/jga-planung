@@ -29,7 +29,7 @@ export function PinInput({ label, value, onChange, inputRef }: { label: string; 
           data-form-type="other"
           value={value}
           onChange={(e) => onChange(e.target.value.replace(/\D/g, '').slice(0, PIN_LENGTH))}
-          className="peer absolute inset-0 h-full w-full cursor-pointer text-transparent caret-transparent opacity-0"
+          className="peer absolute inset-0 h-full w-full cursor-pointer text-base text-transparent caret-transparent opacity-0"
           aria-label={label}
         />
         <div className="flex justify-center gap-3 rounded-xl border border-baby-200 bg-white py-4 peer-focus:border-baby-500 peer-focus:ring-2 peer-focus:ring-baby-200">

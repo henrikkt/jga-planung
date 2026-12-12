@@ -45,6 +45,15 @@ export default function OverviewPage() {
       alert('Du bist die einzige Orga. Mach bitte zuerst jemand anderen zur Orga (bei „Mitglieder“ → „Verwalten“) und tritt dann aus.')
       return
     }
+    if (members.length === 1 && isOrganizer) {
+      // Allein: nach dem Austreten könnte niemand mehr die Planung sehen oder löschen – also gleich löschen
+      if (!confirm('Du bist allein in dieser Planung. Beim Austreten wird sie mit allen Inhalten gelöscht. Fortfahren?')) return
+      const del = await supabase.from('events').delete().eq('id', event.id).select('id')
+      const delErr = deleteError(del, 'Löschen hat nicht geklappt. Bitte nochmal versuchen.')
+      if (delErr) { alert(delErr); return }
+      navigate('/')
+      return
+    }
     if (!confirm('Wirklich aus dieser Planung austreten?')) return
     const res = await supabase.from('memberships').delete().eq('event_id', event.id).eq('user_id', userId).select('user_id')
     const err = deleteError(res, 'Austreten hat nicht geklappt. Bitte nochmal versuchen.')

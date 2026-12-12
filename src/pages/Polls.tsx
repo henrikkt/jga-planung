@@ -20,6 +20,9 @@ export default function PollsPage() {
   const { rows: comments, reload: reloadComments } = useRows<Comment>('comments', event.id)
   const [anon, setAnon] = useState<AnonResult[]>([])
   const [creating, setCreating] = useState(false)
+  // Liegt hier (nicht in der Umfrage-Karte): beim Übernehmen wird die Umfrage abgeschlossen
+  // und wandert nach „Abgeschlossen“ – die Karte wird dabei neu aufgebaut.
+  const [announce, setAnnounce] = useState('')
 
   // Anonyme Umfragen: nur Summen vom Server, keine Namen
   const reloadAnon = useCallback(async () => {
@@ -41,15 +44,23 @@ export default function PollsPage() {
   return (
     <div>
       <PageHeader title="Abstimmen" action={<Button onClick={() => setCreating(true)}>+ Umfrage</Button>} />
+      {announce && (
+        <div className="mb-4 rounded-2xl bg-green-50 p-4 text-sm text-green-900 ring-1 ring-green-200">
+          ✅ Datum ist eingetragen.
+          <a href={`https://wa.me/?text=${encodeURIComponent(announce)}`} target="_blank" rel="noreferrer" onClick={() => setAnnounce('')}
+            className="mt-2 block rounded-xl bg-green-600 px-4 py-2.5 text-center font-medium text-white">In WhatsApp verkünden</a>
+          <button onClick={() => setAnnounce('')} className="mt-2 w-full text-center text-gray-600 underline">Schließen</button>
+        </div>
+      )}
       {polls.length === 0 && <Empty>Noch keine Umfragen. Tipp: Starte mit einer <b>Terminumfrage</b>, um das Datum zu finden.</Empty>}
       <div className="space-y-4">
-        {open.map((p) => <PollCard key={p.id} poll={p} open options={options.filter((o) => o.poll_id === p.id)} votes={votes.filter((v) => v.poll_id === p.id)} anon={anon.filter((r) => r.poll_id === p.id)} comments={comments} reloadComments={reloadComments} onChange={reloadAll} />)}
+        {open.map((p) => <PollCard key={p.id} poll={p} open options={options.filter((o) => o.poll_id === p.id)} votes={votes.filter((v) => v.poll_id === p.id)} anon={anon.filter((r) => r.poll_id === p.id)} comments={comments} reloadComments={reloadComments} onChange={reloadAll} onAnnounce={setAnnounce} />)}
       </div>
       {closed.length > 0 && (
         <>
           <h2 className="mb-2 mt-8 font-semibold text-gray-500">Abgeschlossen</h2>
           <div className="space-y-4">
-            {closed.map((p) => <PollCard key={p.id} poll={p} open={false} options={options.filter((o) => o.poll_id === p.id)} votes={votes.filter((v) => v.poll_id === p.id)} anon={anon.filter((r) => r.poll_id === p.id)} comments={comments} reloadComments={reloadComments} onChange={reloadAll} />)}
+            {closed.map((p) => <PollCard key={p.id} poll={p} open={false} options={options.filter((o) => o.poll_id === p.id)} votes={votes.filter((v) => v.poll_id === p.id)} anon={anon.filter((r) => r.poll_id === p.id)} comments={comments} reloadComments={reloadComments} onChange={reloadAll} onAnnounce={setAnnounce} />)}
           </div>
         </>
       )}
@@ -58,9 +69,9 @@ export default function PollsPage() {
   )
 }
 
-function PollCard({ poll, open, options, votes, anon, comments, reloadComments, onChange }: {
+function PollCard({ poll, open, options, votes, anon, comments, reloadComments, onChange, onAnnounce }: {
   poll: Poll; open: boolean; options: PollOption[]; votes: PollVote[]; anon: AnonResult[]
-  comments: Comment[]; reloadComments: () => void; onChange: () => void
+  comments: Comment[]; reloadComments: () => void; onChange: () => void; onAnnounce: (text: string) => void
 }) {
   const { event, members, isOrganizer, name } = useEvent()
   const userId = useUserId()
@@ -171,7 +182,7 @@ function PollCard({ poll, open, options, votes, anon, comments, reloadComments, 
         {canManage && <button onClick={del} className="text-red-600 underline">Löschen</button>}
       </div>
       {poll.kind === 'date' && isOrganizer && best > 0 && (
-        <SetEventDate poll={poll} options={options} score={score} best={best} wasOpen={open} onDone={onChange} />
+        <SetEventDate poll={poll} options={options} score={score} best={best} wasOpen={open} onDone={onChange} onAnnounce={onAnnounce} />
       )}
       <Comments targetType="poll" targetId={poll.id} comments={comments} onChange={reloadComments} />
     </Card>
@@ -179,8 +190,9 @@ function PollCard({ poll, open, options, votes, anon, comments, reloadComments, 
 }
 
 /** Orga übernimmt das Ergebnis einer Terminumfrage als Datum der Planung */
-function SetEventDate({ poll, options, score, best, wasOpen, onDone }: {
+function SetEventDate({ poll, options, score, best, wasOpen, onDone, onAnnounce }: {
   poll: Poll; options: PollOption[]; score: (id: string) => number; best: number; wasOpen: boolean; onDone: () => void
+  onAnnounce: (text: string) => void
 }) {
   const { event, reloadEvent } = useEvent()
   const dates = options.map((o) => o.label).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort()
@@ -190,7 +202,6 @@ function SetEventDate({ poll, options, score, best, wasOpen, onDone }: {
   const [end, setEnd] = useState(winner)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [announce, setAnnounce] = useState('')
   const isSet = event.start_date === winner
 
   async function apply() {
@@ -206,17 +217,8 @@ function SetEventDate({ poll, options, score, best, wasOpen, onDone }: {
     onDone()
     setOpen(false)
     const when = until === start ? fmtWeekday(start) : `${fmtWeekday(start)} bis ${fmtWeekday(until)}`
-    setAnnounce(`📅 Datum steht: ${when}! 🎉\nBitte schon mal freihalten.\n${location.origin}${location.pathname}#/e/${event.id}`)
-  }
-
-  if (announce) {
-    return (
-      <div className="mt-3 rounded-xl bg-green-50 p-3 text-sm text-green-900">
-        ✅ Datum ist eingetragen.
-        <a href={`https://wa.me/?text=${encodeURIComponent(announce)}`} target="_blank" rel="noreferrer" onClick={() => setAnnounce('')}
-          className="mt-2 block rounded-xl bg-green-600 px-4 py-2.5 text-center font-medium text-white">In WhatsApp verkünden</a>
-      </div>
-    )
+    onAnnounce(`📅 Datum steht: ${when}! 🎉\nBitte schon mal freihalten.\n${location.origin}${location.pathname}#/e/${event.id}`)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
   if (!open) {
