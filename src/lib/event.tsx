@@ -27,12 +27,20 @@ export function EventProvider({ eventId, children, fallback }: { eventId: string
   const [profilesLoaded, setProfilesLoaded] = useState(false)
 
   const reloadEvent = useCallback(async () => {
-    const { data } = await supabase.from('events').select('*').eq('id', eventId).maybeSingle()
+    const { data, error } = await supabase.from('events').select('*').eq('id', eventId).maybeSingle()
+    // Netzfehler (z. B. kurz kein Empfang): bereits geladene Planung behalten statt „gibt es nicht“
+    if (error) { setState((s) => (s === 'ok' ? s : 'missing')); return }
     setEvent(data as EventRow | null)
     setState(data ? 'ok' : 'missing')
   }, [eventId])
 
-  useEffect(() => { reloadEvent() }, [reloadEvent])
+  useEffect(() => {
+    reloadEvent()
+    // Planungsdaten (Name, Datum, Ort) haben kein Live-Update: beim Zurückkehren in die App neu laden
+    const onVisible = () => { if (document.visibilityState === 'visible') reloadEvent() }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [reloadEvent])
 
   const memberIds = members.map((m) => m.user_id).sort().join(',')
   const [profilesTick, setProfilesTick] = useState(0)

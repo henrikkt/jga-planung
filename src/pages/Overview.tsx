@@ -224,8 +224,9 @@ function MemberMenu({ userId, role, onChange }: { userId: string; role: string; 
   }
   async function remove() {
     if (!confirm(`${name(userId)} wirklich aus der Planung entfernen? Sie sieht danach nichts mehr.`)) return
-    const { error } = await supabase.from('memberships').delete().eq('event_id', event.id).eq('user_id', userId)
-    if (error) { setError(error.message); return }
+    const err = deleteError(await supabase.from('memberships').delete().eq('event_id', event.id).eq('user_id', userId).select('user_id'),
+      'Entfernen hat nicht geklappt – das darf nur die Orga.')
+    if (err) { setError(err); return }
     onChange(); setOpen(false)
   }
   return (

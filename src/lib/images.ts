@@ -5,14 +5,30 @@ const BUCKET = 'event-files'
 
 /** Bild verkleinern (max. 1600 px, JPEG), damit der Speicher nicht vollläuft */
 async function compress(file: File, maxSize = 1600, quality = 0.8): Promise<Blob> {
-  const bitmap = await createImageBitmap(file)
-  const scale = Math.min(1, maxSize / Math.max(bitmap.width, bitmap.height))
-  const canvas = document.createElement('canvas')
-  canvas.width = Math.round(bitmap.width * scale)
-  canvas.height = Math.round(bitmap.height * scale)
-  canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
-  bitmap.close()
-  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Bild konnte nicht verarbeitet werden'))), 'image/jpeg', quality))
+  // Über <img> statt createImageBitmap: berücksichtigt auf dem iPhone die Drehung (EXIF)
+  // und funktioniert auch auf älteren iOS-Versionen
+  const src = URL.createObjectURL(file)
+  try {
+    const img = new Image()
+    await new Promise<void>((resolve, reject) => {
+      img.onload = () => resolve()
+      img.onerror = () => reject(new Error('Bild konnte nicht gelesen werden – bitte ein JPG- oder PNG-Foto wählen.'))
+      img.src = src
+    })
+    const w = img.naturalWidth, h = img.naturalHeight
+    if (!w || !h) throw new Error('Bild konnte nicht gelesen werden.')
+    const scale = Math.min(1, maxSize / Math.max(w, h))
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.round(w * scale)
+    canvas.height = Math.round(h * scale)
+    const ctx = canvas.getContext('2d')!
+    ctx.fillStyle = '#fff' // transparente PNGs sonst schwarz im JPEG
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+    return await new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Bild konnte nicht verarbeitet werden'))), 'image/jpeg', quality))
+  } finally {
+    URL.revokeObjectURL(src)
+  }
 }
 
 export async function uploadImage(eventId: string, file: File) {

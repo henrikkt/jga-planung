@@ -124,6 +124,8 @@ export default function IdeasPage() {
         Verworfene Ideen anzeigen
       </label>
 
+      {/* Platz lassen, damit der schwebende Knopf nichts verdeckt */}
+      {selected.length >= 2 && <div className="h-16" aria-hidden />}
       {selected.length >= 2 && (
         <div className="fixed inset-x-0 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-30 mx-auto max-w-lg px-4">
           <Button className="w-full shadow-lg" onClick={makePoll} disabled={busy}>🗳️ Umfrage aus {selected.length} Ideen starten</Button>

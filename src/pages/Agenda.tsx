@@ -102,10 +102,12 @@ function AgendaForm({ item, prefill, onClose, onSaved }: { item: AgendaItem | nu
   const [notes, setNotes] = useState(item?.notes ?? prefill?.notes ?? '')
   const [resp, setResp] = useState(item?.responsible ?? '')
   const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
 
   async function save(e: FormEvent) {
     e.preventDefault()
     setError('')
+    if (busy) return // Doppeltippen würde sonst den Programmpunkt doppelt anlegen
     if (!title.trim()) { setError('Bitte eintragen, was passiert.'); return }
     if (!start) { setError('Bitte einen Beginn angeben.'); return }
     if (end && end < start) { setError('Das Ende liegt vor dem Beginn.'); return }
@@ -113,9 +115,11 @@ function AgendaForm({ item, prefill, onClose, onSaved }: { item: AgendaItem | nu
       title: title.trim(), starts_at: fromLocalInput(start), ends_at: end ? fromLocalInput(end) : null,
       location: loc.trim() || null, notes: notes.trim() || null, responsible: resp || null,
     }
+    setBusy(true)
     const { error } = item
       ? await supabase.from('agenda_items').update(row).eq('id', item.id)
       : await supabase.from('agenda_items').insert({ ...row, event_id: event.id })
+    setBusy(false)
     if (error) { setError(error.message); return }
     onSaved(); onClose()
   }
@@ -139,7 +143,7 @@ function AgendaForm({ item, prefill, onClose, onSaved }: { item: AgendaItem | nu
           {members.map((m) => <option key={m.user_id} value={m.user_id}>{name(m.user_id)}</option>)}
         </Select>
         <ErrorText>{error}</ErrorText>
-        <Button type="submit" className="w-full">Speichern</Button>
+        <Button type="submit" className="w-full" disabled={busy}>Speichern</Button>
         {item && <Button type="button" variant="danger" className="w-full" onClick={del}>Löschen</Button>}
       </form>
     </Sheet>

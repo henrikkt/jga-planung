@@ -76,7 +76,7 @@ export function downloadIcs(content: string, filename: string) {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = filename.replace(/[^\wäöüÄÖÜß -]/g, '').trim().replace(/\s+/g, '-') + '.ics'
+  a.download = (filename.replace(/[^\wäöüÄÖÜß -]/g, '').trim().replace(/\s+/g, '-') || 'Termin') + '.ics'
   document.body.appendChild(a)
   a.click()
   a.remove()

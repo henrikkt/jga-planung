@@ -184,10 +184,10 @@ function ExpenseForm({ expense, shares, prefill, onClose, onSaved }: {
     setBusy(true)
     const { error } = expense
       ? await supabase.rpc('update_expense', {
-        p_id: expense.id, p_title: title.trim(), p_amount: cents, p_paid_by: paidBy, p_spent_on: date, p_shares: sharesArr,
+        p_id: expense.id, p_title: title.trim(), p_amount: cents, p_paid_by: paidBy, p_spent_on: date || null, p_shares: sharesArr,
       })
       : await supabase.rpc('create_expense', {
-        p_event: event.id, p_title: title.trim(), p_amount: cents, p_paid_by: paidBy, p_spent_on: date, p_shares: sharesArr,
+        p_event: event.id, p_title: title.trim(), p_amount: cents, p_paid_by: paidBy, p_spent_on: date || null, p_shares: sharesArr,
       })
     setBusy(false)
     if (error) { setError(error.message); return }

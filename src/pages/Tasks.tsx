@@ -42,7 +42,7 @@ export default function TasksPage() {
     const title = quick.trim()
     if (!title) return
     setQuick('')
-    const { error } = await supabase.from('tasks').insert({ event_id: event.id, title, list_type: list, assignee: onlyMine ? userId : null })
+    const { error } = await supabase.from('tasks').insert({ event_id: event.id, title, list_type: list, assignee: onlyMine && list !== 'challenge' ? userId : null })
     if (error) { setQuick(title); alert(error.message) }
     reload()
   }
@@ -84,7 +84,9 @@ export default function TasksPage() {
       )}
 
       <form onSubmit={addQuick} className="mb-4 flex gap-2">
-        <Input value={quick} onChange={(e) => setQuick(e.target.value)} placeholder={list === 'todo' ? 'Schnell hinzufügen …' : list === 'challenge' ? 'Neue Challenge …' : 'z. B. Sekt, Schärpe, Konfetti …'} />
+        <div className="min-w-0 flex-1">
+          <Input value={quick} onChange={(e) => setQuick(e.target.value)} aria-label="Neuer Eintrag" placeholder={list === 'todo' ? 'Schnell hinzufügen …' : list === 'challenge' ? 'Neue Challenge …' : 'z. B. Sekt, Schärpe, Konfetti …'} />
+        </div>
         <Button type="submit" className="shrink-0" aria-label="Hinzufügen">+</Button>
       </form>
 
@@ -129,14 +131,18 @@ function TaskForm({ task, listType, onClose, onSaved }: { task: Task | null; lis
   const [due, setDue] = useState(task?.due_date ?? '')
   const [lt, setLt] = useState(task?.list_type ?? listType)
   const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
   async function save(e: FormEvent) {
     e.preventDefault()
     setError('')
+    if (busy) return // Doppeltippen würde sonst zwei Einträge anlegen
     if (!title.trim()) { setError('Bitte eintragen, was zu tun ist.'); return }
     const row = { title: title.trim(), assignee: assignee || null, due_date: due || null, list_type: lt }
+    setBusy(true)
     const { error } = task
       ? await supabase.from('tasks').update(row).eq('id', task.id)
       : await supabase.from('tasks').insert({ ...row, event_id: event.id })
+    setBusy(false)
     if (error) { setError(error.message); return }
     onSaved(); onClose()
   }
@@ -159,7 +165,7 @@ function TaskForm({ task, listType, onClose, onSaved }: { task: Task | null; lis
         </Select>
         <Input label="Bis wann? (optional)" type="date" value={due} onChange={(e) => setDue(e.target.value)} />
         <ErrorText>{error}</ErrorText>
-        <Button type="submit" className="w-full">Speichern</Button>
+        <Button type="submit" className="w-full" disabled={busy}>Speichern</Button>
         {task && <Button type="button" variant="danger" className="w-full" onClick={del}>Löschen</Button>}
       </form>
     </Sheet>

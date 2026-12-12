@@ -87,7 +87,7 @@ function PollCard({ poll, open, options, votes, anon, comments, reloadComments, 
     } else if (current && current.answer === answer) {
       ;({ error } = await supabase.from('poll_votes').delete().eq('option_id', opt.id).eq('user_id', userId))
     } else {
-      ;({ error } = await supabase.from('poll_votes').upsert({ option_id: opt.id, poll_id: poll.id, event_id: event.id, user_id: userId, answer }))
+      ;({ error } = await supabase.from('poll_votes').upsert({ option_id: opt.id, poll_id: poll.id, event_id: event.id, user_id: userId, answer }, { onConflict: 'option_id,user_id' }))
     }
     setBusy(false)
     if (error) alert('Abstimmen hat nicht geklappt (ist die Umfrage schon beendet?): ' + error.message)
@@ -221,7 +221,7 @@ function SetEventDate({ poll, options, score, best, wasOpen, onDone }: {
 
   if (!open) {
     return (
-      <Button variant="secondary" className="mt-3 w-full" onClick={() => setOpen(true)}>
+      <Button variant="secondary" className="mt-3 w-full" onClick={() => { setStart(winner); setEnd(winner); setError(''); setOpen(true) }}>
         {isSet ? '✅ Als Datum übernommen – ändern' : '📅 Als Datum der Planung übernehmen'}
       </Button>
     )
@@ -290,8 +290,10 @@ function PollForm({ onClose, onSaved }: { onClose: () => void; onSaved: () => vo
           <span className="block text-sm font-medium text-gray-700">{kind === 'date' ? 'Mögliche Tage' : 'Antworten'}</span>
           {opts.map((o, i) => (
             <div key={i} className="flex gap-2">
-              <Input type={kind === 'date' ? 'date' : 'text'} value={o} placeholder={`Option ${i + 1}`}
-                onChange={(e) => setOpts((all) => all.map((x, j) => (j === i ? e.target.value : x)))} />
+              <div className="min-w-0 flex-1">
+                <Input type={kind === 'date' ? 'date' : 'text'} value={o} placeholder={`Option ${i + 1}`} aria-label={`Option ${i + 1}`}
+                  onChange={(e) => setOpts((all) => all.map((x, j) => (j === i ? e.target.value : x)))} />
+              </div>
               {opts.length > 2 && <button type="button" onClick={() => setOpts((all) => all.filter((_, j) => j !== i))} className="px-2 text-xl text-gray-400" aria-label="Option entfernen">×</button>}
             </div>
           ))}

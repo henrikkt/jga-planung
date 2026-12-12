@@ -23,15 +23,38 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('message', (e) => {
   if (e.data && e.data.type === 'precache' && Array.isArray(e.data.urls)) {
     const urls = e.data.urls.filter((u) => { try { const x = new URL(u); return x.origin === self.location.origin && x.pathname.startsWith(BASE) } catch { return false } })
-    e.waitUntil(caches.open(SHELL).then((c) => Promise.all(urls.map((u) => c.match(u, { ignoreVary: true }).then((hit) => hit || c.add(u).catch(() => {}))))))
+    e.waitUntil(caches.open(SHELL).then(async (c) => {
+      await Promise.all(urls.map((u) => c.match(u, { ignoreVary: true }).then((hit) => hit || c.add(u).catch(() => {}))))
+      // Dateien älterer App-Versionen entfernen, damit der Speicher nicht mit jedem Update wächst
+      if (urls.some((u) => u.endsWith('.js'))) {
+        const keep = new Set(urls.map((u) => new URL(u).pathname))
+        for (const r of await c.keys()) {
+          const path = new URL(r.url).pathname
+          if (path.startsWith(BASE + 'assets/') && !keep.has(path)) await c.delete(r)
+        }
+      }
+    }))
   }
 })
 
-async function networkFirst(req, cacheName, fallbackKey) {
+const MAX_DATA_ENTRIES = 300
+
+async function trim(cache) {
+  const keys = await cache.keys()
+  for (let i = 0; i < keys.length - MAX_DATA_ENTRIES; i++) await cache.delete(keys[i])
+}
+
+async function networkFirst(req, cacheName, fallbackKey, fetchOpts) {
   const cache = await caches.open(cacheName)
   try {
-    const res = await fetch(req)
-    if (res.ok) cache.put(fallbackKey || req, res.clone())
+    let res
+    try { res = await fetch(req, fetchOpts) } catch (err) { if (!fetchOpts) throw err; res = await fetch(req) }
+    if (res.ok) {
+      const key = fallbackKey || req
+      const copy = res.clone()
+      // Neu einsortieren, damit beim Aufräumen die ältesten Einträge zuerst gehen
+      cache.delete(key).then(() => cache.put(key, copy)).then(() => (cacheName === DATA ? trim(cache) : null)).catch(() => {})
+    }
     return res
   } catch (err) {
     const hit = await cache.match(fallbackKey || req, { ignoreVary: true })
@@ -56,7 +79,8 @@ self.addEventListener('fetch', (e) => {
 
   // Seitenaufruf: frische Version, offline die gespeicherte App
   if (req.mode === 'navigate' && url.origin === self.location.origin) {
-    e.respondWith(networkFirst(req, SHELL, BASE + 'index.html'))
+    // no-cache: nach einem Update nicht noch minutenlang die alte index.html aus dem HTTP-Cache
+    e.respondWith(networkFirst(req, SHELL, BASE + 'index.html', { cache: 'no-cache' }))
     return
   }
   // Gebaute Dateien haben eindeutige Namen -> dürfen dauerhaft aus dem Speicher kommen

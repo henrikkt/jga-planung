@@ -39,6 +39,7 @@ function translate(message: string) {
 
 export async function signIn(username: string, pin: string) {
   if (!isValidPin(pin)) throw new Error(`Die PIN hat ${PIN_LENGTH} Ziffern.`)
+  await clearOfflineCache() // keine Offline-Daten einer anderen Person auf diesem Gerät zeigen
   const { error } = await supabase.auth.signInWithPassword({
     email: usernameToEmail(username),
     password: toPassword(pin),
@@ -51,6 +52,7 @@ export async function signUp(username: string, pin: string) {
   if (name.length < 2) throw new Error('Benutzername bitte mindestens 2 Zeichen.')
   if (name.length > 30) throw new Error('Benutzername bitte höchstens 30 Zeichen.')
   if (!isValidPin(pin)) throw new Error(`Die PIN muss aus genau ${PIN_LENGTH} Ziffern bestehen.`)
+  await clearOfflineCache()
   const { data, error } = await supabase.auth.signUp({
     email: usernameToEmail(name),
     password: toPassword(pin),
@@ -72,7 +74,9 @@ export async function clearOfflineCache() {
 
 export async function signOut() {
   await clearOfflineCache()
-  await supabase.auth.signOut()
+  // Ohne Netz scheitert das Abmelden auf dem Server – dann zumindest auf diesem Gerät abmelden
+  const { error } = await supabase.auth.signOut()
+  if (error) await supabase.auth.signOut({ scope: 'local' })
 }
 
 /** Konto löschen: persönliche Daten weg, gemeinsame Inhalte bleiben als „Ehemaliges Mitglied“ */

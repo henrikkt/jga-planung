@@ -9,8 +9,10 @@ import { Button, Empty, ErrorText, Sheet } from './ui'
 
 /** Bingo-Raster: Challenges für den großen Tag, mit „geschafft von“ und Beweisfoto */
 export function ChallengeGrid({ tasks, onChange }: { tasks: Task[]; onChange: () => void }) {
-  const [active, setActive] = useState<Task | null>(null)
+  const [activeId, setActiveId] = useState<string | null>(null)
   const sorted = [...tasks].sort((a, b) => a.created_at.localeCompare(b.created_at))
+  // Immer den aktuellen Stand zeigen (z. B. wenn jemand anderes die Challenge gerade abhakt)
+  const active = sorted.find((t) => t.id === activeId) ?? null
   const done = sorted.filter((t) => t.done).length
 
   if (!sorted.length) return <Empty>Noch keine Challenges. Denkt euch lustige Aufgaben für den Tag aus – oder nehmt unten die Vorschläge.</Empty>
@@ -27,9 +29,9 @@ export function ChallengeGrid({ tasks, onChange }: { tasks: Task[]; onChange: ()
         </div>
       </div>
       <div className="grid grid-cols-2 gap-2">
-        {sorted.map((t) => <ChallengeTile key={t.id} task={t} onOpen={() => setActive(t)} />)}
+        {sorted.map((t) => <ChallengeTile key={t.id} task={t} onOpen={() => setActiveId(t.id)} />)}
       </div>
-      {active && <ChallengeSheet task={active} onClose={() => setActive(null)} onChange={onChange} />}
+      {active && <ChallengeSheet key={active.id} task={active} onClose={() => setActiveId(null)} onChange={onChange} />}
     </div>
   )
 }
@@ -62,11 +64,15 @@ function ChallengeSheet({ task, onClose, onChange }: { task: Task; onClose: () =
     setBusy(true); setError('')
     try {
       let image_path = task.image_path
-      if (file) {
-        image_path = await uploadImage(event.id, file)
-        if (task.image_path) await deleteImage(task.image_path)
+      if (file) image_path = await uploadImage(event.id, file)
+      try {
+        await update({ done: true, done_by: who, image_path })
+      } catch (e) {
+        if (file && image_path) await deleteImage(image_path) // neues Foto nicht verwaist liegen lassen
+        throw e
       }
-      await update({ done: true, done_by: who, image_path })
+      // altes Foto erst löschen, wenn das neue sicher gespeichert ist
+      if (file && task.image_path && task.image_path !== image_path) await deleteImage(task.image_path)
       onChange(); onClose()
     } catch (e) {
       setError((e as Error).message)
@@ -101,7 +107,7 @@ function ChallengeSheet({ task, onClose, onChange }: { task: Task; onClose: () =
         </label>
         <label className={`flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-baby-400 px-4 py-3 font-semibold text-baby-900 ${busy ? 'opacity-50' : ''}`}>
           📷 {task.image_path ? 'Neues Beweisfoto' : 'Geschafft – mit Beweisfoto'}
-          <input type="file" accept="image/*" className="hidden" disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; if (f) markDone(f) }} />
+          <input type="file" accept="image/*" className="hidden" disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) markDone(f) }} />
         </label>
         {!task.done && <Button variant="secondary" className="w-full" disabled={busy} onClick={() => markDone()}>✅ Geschafft (ohne Foto)</Button>}
         {task.done && <Button variant="ghost" className="w-full" disabled={busy} onClick={undo}>Doch nicht geschafft</Button>}
