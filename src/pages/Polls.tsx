@@ -1,10 +1,11 @@
-import { useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { supabase } from '../lib/supabase'
 import { useEvent } from '../lib/event'
 import { useUserId } from '../lib/session'
 import { useRows } from '../lib/useRows'
 import { fmtDate, fmtWeekday, fromLocalInput } from '../lib/format'
-import type { Poll, PollOption, PollVote } from '../lib/types'
+import type { AnonResult, Comment, Poll, PollOption, PollVote } from '../lib/types'
+import { Comments } from '../Comments'
 import { Button, Card, Empty, ErrorText, Input, PageHeader, Select, Sheet, Textarea } from '../ui'
 
 type Answer = PollVote['answer']
@@ -14,25 +15,39 @@ export default function PollsPage() {
   const { rows: polls, reload: reloadPolls } = useRows<Poll>('polls', event.id, { column: 'created_at', ascending: false })
   const { rows: options, reload: reloadOptions } = useRows<PollOption>('poll_options', event.id, { column: 'sort' })
   const { rows: votes, reload: reloadVotes } = useRows<PollVote>('poll_votes', event.id)
+  const { rows: comments, reload: reloadComments } = useRows<Comment>('comments', event.id)
+  const [anon, setAnon] = useState<AnonResult[]>([])
   const [creating, setCreating] = useState(false)
+
+  // Anonyme Umfragen: nur Summen vom Server, keine Namen
+  const reloadAnon = useCallback(async () => {
+    const { data } = await supabase.rpc('anonymous_poll_results', { p_event: event.id })
+    setAnon((data ?? []) as AnonResult[])
+  }, [event.id])
+  const voteKey = votes.map((v) => v.option_id + v.answer).join()
+  useEffect(() => { reloadAnon() }, [reloadAnon, voteKey, polls.length])
+  useEffect(() => {
+    const t = setInterval(() => { if (document.visibilityState === 'visible') reloadAnon() }, 20000)
+    return () => clearInterval(t)
+  }, [reloadAnon])
 
   const isOpen = (p: Poll) => !p.closed && !(p.closes_at && new Date(p.closes_at) < new Date())
   const open = polls.filter(isOpen)
   const closed = polls.filter((p) => !isOpen(p))
-  const reloadAll = () => { reloadPolls(); reloadOptions(); reloadVotes() }
+  const reloadAll = () => { reloadPolls(); reloadOptions(); reloadVotes(); reloadAnon() }
 
   return (
     <div>
       <PageHeader title="Abstimmen" action={<Button onClick={() => setCreating(true)}>+ Umfrage</Button>} />
       {polls.length === 0 && <Empty>Noch keine Umfragen. Tipp: Starte mit einer <b>Terminumfrage</b>, um das Datum zu finden.</Empty>}
       <div className="space-y-4">
-        {open.map((p) => <PollCard key={p.id} poll={p} open options={options.filter((o) => o.poll_id === p.id)} votes={votes.filter((v) => v.poll_id === p.id)} onChange={reloadAll} />)}
+        {open.map((p) => <PollCard key={p.id} poll={p} open options={options.filter((o) => o.poll_id === p.id)} votes={votes.filter((v) => v.poll_id === p.id)} anon={anon.filter((r) => r.poll_id === p.id)} comments={comments} reloadComments={reloadComments} onChange={reloadAll} />)}
       </div>
       {closed.length > 0 && (
         <>
           <h2 className="mb-2 mt-8 font-semibold text-gray-500">Abgeschlossen</h2>
           <div className="space-y-4">
-            {closed.map((p) => <PollCard key={p.id} poll={p} open={false} options={options.filter((o) => o.poll_id === p.id)} votes={votes.filter((v) => v.poll_id === p.id)} onChange={reloadAll} />)}
+            {closed.map((p) => <PollCard key={p.id} poll={p} open={false} options={options.filter((o) => o.poll_id === p.id)} votes={votes.filter((v) => v.poll_id === p.id)} anon={anon.filter((r) => r.poll_id === p.id)} comments={comments} reloadComments={reloadComments} onChange={reloadAll} />)}
           </div>
         </>
       )}
@@ -41,14 +56,20 @@ export default function PollsPage() {
   )
 }
 
-function PollCard({ poll, open, options, votes, onChange }: { poll: Poll; open: boolean; options: PollOption[]; votes: PollVote[]; onChange: () => void }) {
+function PollCard({ poll, open, options, votes, anon, comments, reloadComments, onChange }: {
+  poll: Poll; open: boolean; options: PollOption[]; votes: PollVote[]; anon: AnonResult[]
+  comments: Comment[]; reloadComments: () => void; onChange: () => void
+}) {
   const { event, members, isOrganizer, name } = useEvent()
   const userId = useUserId()
-  const [showWho, setShowWho] = useState(poll.kind === 'date')
+  const [showWho, setShowWho] = useState(poll.kind === 'date' && !poll.anonymous)
   const mine = (optId: string) => votes.find((v) => v.option_id === optId && v.user_id === userId)
-  const voters = new Set(votes.map((v) => v.user_id))
-  const score = (optId: string) => votes.filter((v) => v.option_id === optId)
-    .reduce((s, v) => s + (v.answer === 'yes' ? 1 : v.answer === 'maybe' ? 0.5 : 0), 0)
+  const voterCount = poll.anonymous ? (anon[0]?.voters ?? 0) : new Set(votes.map((v) => v.user_id)).size
+  const count = (optId: string, answer: Answer) => poll.anonymous
+    ? Number(anon.find((r) => r.option_id === optId && r.answer === answer)?.votes ?? 0)
+    : votes.filter((v) => v.option_id === optId && v.answer === answer).length
+  const namesFor = (optId: string, answer: Answer) => poll.anonymous ? [] : votes.filter((v) => v.option_id === optId && v.answer === answer).map((v) => name(v.user_id))
+  const score = (optId: string) => count(optId, 'yes') + count(optId, 'maybe') * 0.5
   const best = Math.max(0, ...options.map((o) => score(o.id)))
   const canManage = poll.created_by === userId || isOrganizer
 
@@ -84,12 +105,12 @@ function PollCard({ poll, open, options, votes, onChange }: { poll: Poll; open: 
       <div className="mb-1 flex items-start justify-between gap-2">
         <div>
           <div className="text-xs text-gray-500">
-            {poll.kind === 'date' ? '📅 Terminumfrage' : poll.kind === 'multi' ? 'Mehrfachauswahl' : 'Einfachauswahl'} · von {name(poll.created_by)}
+            {poll.kind === 'date' ? '📅 Terminumfrage' : poll.kind === 'multi' ? 'Mehrfachauswahl' : 'Einfachauswahl'}{poll.anonymous && ' · 🕶️ anonym'} · von {name(poll.created_by)}
             {poll.closes_at && open && ` · bis ${fmtDate(poll.closes_at, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}`}
           </div>
           <h3 className="text-lg font-semibold">{poll.title}</h3>
         </div>
-        <span className="shrink-0 rounded-full bg-baby-50 px-2 py-0.5 text-xs text-gray-600">{voters.size}/{members.length} 🙋</span>
+        <span className="shrink-0 rounded-full bg-baby-50 px-2 py-0.5 text-xs text-gray-600">{voterCount}/{members.length} 🙋</span>
       </div>
       {poll.description && <p className="mb-2 whitespace-pre-wrap text-sm text-gray-700">{poll.description}</p>}
 
@@ -97,9 +118,8 @@ function PollCard({ poll, open, options, votes, onChange }: { poll: Poll; open: 
         {options.map((o) => {
           const s = score(o.id)
           const my = mine(o.id)?.answer
-          const yes = votes.filter((v) => v.option_id === o.id && v.answer === 'yes')
-          const maybe = votes.filter((v) => v.option_id === o.id && v.answer === 'maybe')
-          const no = votes.filter((v) => v.option_id === o.id && v.answer === 'no')
+          const yes = count(o.id, 'yes'), maybe = count(o.id, 'maybe'), no = count(o.id, 'no')
+          const yesNames = namesFor(o.id, 'yes'), maybeNames = namesFor(o.id, 'maybe')
           const pct = members.length ? (s / members.length) * 100 : 0
           return (
             <div key={o.id} className={`rounded-xl border p-2.5 ${s > 0 && s === best ? 'border-baby-400 bg-baby-50' : 'border-baby-100'}`}>
@@ -122,9 +142,9 @@ function PollCard({ poll, open, options, votes, onChange }: { poll: Poll; open: 
               </div>
               <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-baby-100"><div className="h-full bg-baby-500" style={{ width: `${pct}%` }} /></div>
               <div className="mt-1 text-xs text-gray-600">
-                {poll.kind === 'date' ? `${yes.length} ✅ · ${maybe.length} 🤔 · ${no.length} ❌` : `${yes.length} ${yes.length === 1 ? 'Stimme' : 'Stimmen'}`}
-                {showWho && (yes.length > 0 || maybe.length > 0) && (
-                  <span className="text-gray-500"> – {[...yes.map((v) => name(v.user_id)), ...maybe.map((v) => name(v.user_id) + ' (?)')].join(', ')}</span>
+                {poll.kind === 'date' ? `${yes} ✅ · ${maybe} 🤔 · ${no} ❌` : `${yes} ${yes === 1 ? 'Stimme' : 'Stimmen'}`}
+                {showWho && (yesNames.length > 0 || maybeNames.length > 0) && (
+                  <span className="text-gray-500"> – {[...yesNames, ...maybeNames.map((n) => n + ' (?)')].join(', ')}</span>
                 )}
               </div>
             </div>
@@ -133,11 +153,12 @@ function PollCard({ poll, open, options, votes, onChange }: { poll: Poll; open: 
       </div>
 
       <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm">
-        <button onClick={() => setShowWho((v) => !v)} className="text-baby-700 underline">{showWho ? 'Namen ausblenden' : 'Wer hat was gewählt?'}</button>
+        {!poll.anonymous && <button onClick={() => setShowWho((v) => !v)} className="text-baby-700 underline">{showWho ? 'Namen ausblenden' : 'Wer hat was gewählt?'}</button>}
         {open && <button onClick={share} className="text-green-700 underline">In WhatsApp teilen</button>}
         {canManage && <button onClick={toggleClosed} className="text-gray-600 underline">{poll.closed ? 'Wieder öffnen' : 'Abschließen'}</button>}
         {canManage && <button onClick={del} className="text-red-600 underline">Löschen</button>}
       </div>
+      <Comments targetType="poll" targetId={poll.id} comments={comments} onChange={reloadComments} />
     </Card>
   )
 }
@@ -149,6 +170,7 @@ function PollForm({ onClose, onSaved }: { onClose: () => void; onSaved: () => vo
   const [description, setDescription] = useState('')
   const [opts, setOpts] = useState<string[]>(['', ''])
   const [closesAt, setClosesAt] = useState('')
+  const [anonymous, setAnonymous] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -160,7 +182,7 @@ function PollForm({ onClose, onSaved }: { onClose: () => void; onSaved: () => vo
     const sorted = kind === 'date' ? [...new Set(labels)].sort() : labels
     const { data: poll, error } = await supabase.from('polls').insert({
       event_id: event.id, kind, title: title.trim() || (kind === 'date' ? 'Wann habt ihr Zeit?' : 'Umfrage'),
-      description: description.trim() || null, closes_at: closesAt ? fromLocalInput(closesAt) : null,
+      description: description.trim() || null, closes_at: closesAt ? fromLocalInput(closesAt) : null, anonymous,
     }).select().single()
     if (error || !poll) { setError(error?.message ?? 'Fehler'); setBusy(false); return }
     const { error: e2 } = await supabase.from('poll_options').insert(sorted.map((label, i) => ({ poll_id: poll.id, event_id: event.id, label, sort: i })))
@@ -190,6 +212,10 @@ function PollForm({ onClose, onSaved }: { onClose: () => void; onSaved: () => vo
           <Button type="button" variant="secondary" className="w-full" onClick={() => setOpts((o) => [...o, ''])}>+ Weitere Option</Button>
         </div>
         <Input label="Abstimmen bis (optional)" type="datetime-local" value={closesAt} onChange={(e) => setClosesAt(e.target.value)} />
+        <label className="flex items-start gap-3 rounded-xl bg-baby-50 p-3">
+          <input type="checkbox" checked={anonymous} onChange={(e) => setAnonymous(e.target.checked)} className="mt-0.5 h-5 w-5 accent-baby-600" />
+          <span><span className="font-medium">🕶️ Anonyme Umfrage</span><br /><span className="text-sm text-gray-600">Niemand sieht, wer was gewählt hat – nur die Ergebnisse.</span></span>
+        </label>
         <ErrorText>{error}</ErrorText>
         <Button type="submit" className="w-full" disabled={busy}>Umfrage starten</Button>
       </form>

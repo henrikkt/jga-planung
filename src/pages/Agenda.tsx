@@ -3,13 +3,19 @@ import { supabase } from '../lib/supabase'
 import { useEvent } from '../lib/event'
 import { useRows } from '../lib/useRows'
 import { fmtTime, fmtWeekday, fromLocalInput, toLocalInput } from '../lib/format'
-import type { AgendaItem } from '../lib/types'
+import type { AgendaItem, Comment } from '../lib/types'
+import { agendaToIcs, downloadIcs } from '../lib/ics'
+import { Comments } from '../Comments'
 import { Button, Card, Empty, ErrorText, Input, PageHeader, Select, Sheet, Textarea } from '../ui'
 
 export default function AgendaPage() {
   const { event, name } = useEvent()
   const { rows: items, reload } = useRows<AgendaItem>('agenda_items', event.id, { column: 'starts_at' })
+  const { rows: comments, reload: reloadComments } = useRows<Comment>('comments', event.id)
   const [editing, setEditing] = useState<AgendaItem | 'new' | null>(null)
+  const nameOf = (id: string | null) => (id ? name(id) : undefined)
+  const exportAll = () => downloadIcs(agendaToIcs(items, event.name, nameOf), `Ablauf ${event.name}`)
+  const exportOne = (it: AgendaItem) => downloadIcs(agendaToIcs([it], event.name, nameOf), it.title)
 
   const days = new Map<string, AgendaItem[]>()
   for (const it of items) {
@@ -21,6 +27,11 @@ export default function AgendaPage() {
   return (
     <div>
       <PageHeader title="Ablauf" action={<Button onClick={() => setEditing('new')}>+ Programmpunkt</Button>} />
+      {items.length > 0 && (
+        <button onClick={exportAll} className="mb-4 flex w-full items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 font-medium text-baby-800 ring-1 ring-baby-200">
+          📅 Ganzen Ablauf in meinen Kalender
+        </button>
+      )}
       {items.length === 0 && <Empty>Noch kein Programm. Trag ein, was wann passiert – Treffpunkt, Aktivitäten, Essen, Party.</Empty>}
       <div className="space-y-6">
         {[...days.entries()].map(([day, list]) => (
@@ -32,7 +43,7 @@ export default function AgendaPage() {
                 return (
                   <li key={it.id} className="relative">
                     <span className={`absolute -left-[1.4rem] top-4 h-3 w-3 rounded-full ${running ? 'bg-green-500 ring-4 ring-green-100' : 'bg-baby-400'}`} />
-                    <button className="block w-full text-left" onClick={() => setEditing(it)}>
+                    <div role="button" tabIndex={0} className="block w-full cursor-pointer text-left" onClick={() => setEditing(it)}>
                       <Card className={running ? 'ring-2 ring-green-400' : ''}>
                         <div className="text-sm font-medium text-baby-700">
                           {fmtTime(it.starts_at)}{it.ends_at ? ` – ${fmtTime(it.ends_at)}` : ''} Uhr {running && <span className="text-green-600">· läuft gerade</span>}
@@ -44,8 +55,12 @@ export default function AgendaPage() {
                         )}
                         {it.notes && <p className="mt-1 whitespace-pre-wrap text-sm text-gray-700">{it.notes}</p>}
                         {it.responsible && <p className="mt-1 text-xs text-gray-500">Zuständig: {name(it.responsible)}</p>}
+                        <div className="flex items-start justify-between gap-2">
+                          <Comments targetType="agenda" targetId={it.id} comments={comments} onChange={reloadComments} />
+                          <button onClick={(e) => { e.stopPropagation(); exportOne(it) }} className="mt-2 shrink-0 text-sm text-baby-700">📅 Kalender</button>
+                        </div>
                       </Card>
-                    </button>
+                    </div>
                   </li>
                 )
               })}

@@ -16,12 +16,12 @@ export type IdeaStatus = 'open' | 'shortlist' | 'booked' | 'rejected'
 export interface Idea {
   id: string; event_id: string; category: IdeaCategory; title: string; description: string | null
   url: string | null; cost_cents: number | null; cost_type: 'per_person' | 'total'
-  status: IdeaStatus; created_by: string; created_at: string
+  status: IdeaStatus; image_path: string | null; created_by: string; created_at: string
 }
 export interface IdeaReaction { idea_id: string; event_id: string; user_id: string; value: 1 | -1 }
 export interface Poll {
   id: string; event_id: string; title: string; description: string | null
-  kind: 'single' | 'multi' | 'date'; closes_at: string | null; closed: boolean
+  kind: 'single' | 'multi' | 'date'; closes_at: string | null; closed: boolean; anonymous: boolean
   created_by: string; created_at: string
 }
 export interface PollOption { id: string; poll_id: string; event_id: string; label: string; sort: number }
@@ -51,3 +51,8 @@ export const CATEGORY_LABEL: Record<IdeaCategory, string> = {
 export const STATUS_LABEL: Record<IdeaStatus, string> = {
   open: 'Offen', shortlist: 'Engere Wahl', booked: 'Gebucht ✅', rejected: 'Verworfen',
 }
+export interface Comment {
+  id: string; event_id: string; target_type: 'idea' | 'poll' | 'agenda'; target_id: string
+  body: string; created_by: string; created_at: string
+}
+export interface AnonResult { poll_id: string; option_id: string; answer: 'yes' | 'maybe' | 'no'; votes: number; voters: number }

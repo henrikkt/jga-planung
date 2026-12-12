@@ -1,11 +1,13 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useEvent } from '../lib/event'
 import { useUserId } from '../lib/session'
 import { useRows } from '../lib/useRows'
 import { euro, parseEuro } from '../lib/format'
-import { CATEGORY_LABEL, STATUS_LABEL, type Idea, type IdeaCategory, type IdeaReaction, type IdeaStatus } from '../lib/types'
+import { CATEGORY_LABEL, STATUS_LABEL, type Comment, type Idea, type IdeaCategory, type IdeaReaction, type IdeaStatus } from '../lib/types'
+import { deleteImage, uploadImage, useImageUrl } from '../lib/images'
+import { Comments } from '../Comments'
 import { Button, Card, Chip, Empty, ErrorText, Input, PageHeader, Select, Sheet, Textarea } from '../ui'
 
 export default function IdeasPage() {
@@ -14,6 +16,8 @@ export default function IdeasPage() {
   const navigate = useNavigate()
   const { rows: ideas, reload } = useRows<Idea>('ideas', event.id, { column: 'created_at', ascending: false })
   const { rows: reactions, reload: reloadReactions } = useRows<IdeaReaction>('idea_reactions', event.id)
+  const { rows: comments, reload: reloadComments } = useRows<Comment>('comments', event.id)
+  const [photo, setPhoto] = useState<string | null>(null)
   const [filter, setFilter] = useState<IdeaCategory | 'all'>('all')
   const [showRejected, setShowRejected] = useState(false)
   const [editing, setEditing] = useState<Idea | 'new' | null>(null)
@@ -68,6 +72,7 @@ export default function IdeasPage() {
             const canEdit = idea.created_by === userId || isOrganizer
             return (
               <Card key={idea.id} className={idea.status === 'rejected' ? 'opacity-60' : idea.status === 'booked' ? 'ring-2 ring-green-400' : ''}>
+                {idea.image_path && <IdeaImage path={idea.image_path} onOpen={setPhoto} />}
                 <div className="flex items-start gap-3">
                   <input type="checkbox" className="mt-1.5 h-4 w-4 accent-baby-400" aria-label="Für Umfrage auswählen"
                     checked={selected.includes(idea.id)}
@@ -92,6 +97,7 @@ export default function IdeasPage() {
                       </select>
                       {canEdit && <button onClick={() => setEditing(idea)} className="px-1 text-sm text-gray-500" aria-label="Bearbeiten">✏️</button>}
                     </div>
+                    <Comments targetType="idea" targetId={idea.id} comments={comments} onChange={reloadComments} />
                   </div>
                 </div>
               </Card>
@@ -111,8 +117,24 @@ export default function IdeasPage() {
         </div>
       )}
 
+      {photo && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-2" onClick={() => setPhoto(null)}>
+          <img src={photo} alt="" className="max-h-full max-w-full rounded-lg" />
+        </div>
+      )}
+
       {editing && <IdeaForm idea={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={reload} />}
     </div>
+  )
+}
+
+function IdeaImage({ path, onOpen }: { path: string; onOpen: (url: string) => void }) {
+  const url = useImageUrl(path)
+  if (!url) return <div className="-mx-4 -mt-4 mb-3 h-44 animate-pulse rounded-t-2xl bg-baby-100" />
+  return (
+    <button type="button" onClick={() => onOpen(url)} className="-mx-4 -mt-4 mb-3 block w-[calc(100%+2rem)]">
+      <img src={url} alt="" loading="lazy" className="h-44 w-full rounded-t-2xl object-cover" />
+    </button>
   )
 }
 
@@ -128,7 +150,14 @@ function IdeaForm({ idea, onClose, onSaved }: { idea: Idea | null; onClose: () =
   const [url, setUrl] = useState(idea?.url ?? '')
   const [cost, setCost] = useState(idea?.cost_cents != null ? String(idea.cost_cents / 100).replace('.', ',') : '')
   const [costType, setCostType] = useState(idea?.cost_type ?? 'per_person')
+  const [file, setFile] = useState<File | null>(null)
+  const [removeImage, setRemoveImage] = useState(false)
+  const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const currentUrl = useImageUrl(removeImage ? null : idea?.image_path)
+  const fileUrl = useMemo(() => (file ? URL.createObjectURL(file) : null), [file])
+  useEffect(() => () => { if (fileUrl) URL.revokeObjectURL(fileUrl) }, [fileUrl])
+  const previewUrl = fileUrl ?? currentUrl
 
   async function save(e: FormEvent) {
     e.preventDefault()
@@ -136,17 +165,27 @@ function IdeaForm({ idea, onClose, onSaved }: { idea: Idea | null; onClose: () =
     if (cost.trim() && cost_cents === null) { setError('Bitte einen gültigen Betrag eingeben.'); return }
     let link = url.trim()
     if (link && !/^https?:\/\//i.test(link)) link = 'https://' + link
-    const row = { title: title.trim(), category, description: description.trim() || null, url: link || null, cost_cents, cost_type: costType }
+    setBusy(true)
+    let image_path = removeImage ? null : idea?.image_path ?? null
+    try {
+      if (file) image_path = await uploadImage(event.id, file)
+    } catch (err) {
+      setError('Foto-Upload fehlgeschlagen: ' + (err as Error).message); setBusy(false); return
+    }
+    const row = { title: title.trim(), category, description: description.trim() || null, url: link || null, cost_cents, cost_type: costType, image_path }
     const { error } = idea
       ? await supabase.from('ideas').update(row).eq('id', idea.id)
       : await supabase.from('ideas').insert({ ...row, event_id: event.id })
+    setBusy(false)
     if (error) { setError(error.message); return }
+    if (idea?.image_path && idea.image_path !== image_path) await deleteImage(idea.image_path)
     onSaved(); onClose()
   }
 
   async function del() {
     if (!idea || !confirm('Idee löschen?')) return
     await supabase.from('ideas').delete().eq('id', idea.id)
+    if (idea.image_path) await deleteImage(idea.image_path)
     onSaved(); onClose()
   }
 
@@ -158,6 +197,21 @@ function IdeaForm({ idea, onClose, onSaved }: { idea: Idea | null; onClose: () =
           {(Object.keys(CATEGORY_LABEL) as IdeaCategory[]).map((c) => <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>)}
         </Select>
         <Textarea label="Beschreibung" value={description} onChange={(e) => setDescription(e.target.value)} />
+        <div>
+          <span className="mb-1 block text-sm font-medium text-gray-700">Foto (optional)</span>
+          {previewUrl ? (
+            <div className="relative">
+              <img src={previewUrl} alt="" className="h-40 w-full rounded-xl object-cover" />
+              <button type="button" onClick={() => { setFile(null); setRemoveImage(true) }}
+                className="absolute right-2 top-2 rounded-full bg-black/60 px-2.5 py-1 text-sm text-white">Entfernen</button>
+            </div>
+          ) : (
+            <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed border-baby-200 py-5 text-baby-700">
+              📷 Foto hinzufügen
+              <input type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) { setFile(f); setRemoveImage(false) } }} />
+            </label>
+          )}
+        </div>
         <Input label="Link" type="url" inputMode="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" />
         <div className="grid grid-cols-2 gap-3">
           <Input label="Kosten (€)" inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} placeholder="z. B. 35" />
@@ -167,7 +221,7 @@ function IdeaForm({ idea, onClose, onSaved }: { idea: Idea | null; onClose: () =
           </Select>
         </div>
         <ErrorText>{error}</ErrorText>
-        <Button type="submit" className="w-full">Speichern</Button>
+        <Button type="submit" className="w-full" disabled={busy}>{busy ? 'Speichert …' : 'Speichern'}</Button>
         {idea && <Button type="button" variant="danger" className="w-full" onClick={del}>Löschen</Button>}
       </form>
     </Sheet>

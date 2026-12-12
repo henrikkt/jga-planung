@@ -7,6 +7,7 @@ import { useRows } from '../lib/useRows'
 import { daysUntil, fmtDate, fmtTime, fmtWeekday } from '../lib/format'
 import type { AgendaItem, Invite, Poll, PollVote, Rsvp, Task } from '../lib/types'
 import { Button, Card, ErrorText, Input, Select, Sheet } from '../ui'
+import { downloadIcs, eventToIcs } from '../lib/ics'
 
 const RSVP_LABEL: Record<string, string> = { yes: '✅ Dabei', maybe: '🤔 Vielleicht', no: '❌ Nicht dabei' }
 
@@ -52,6 +53,8 @@ export default function OverviewPage() {
         <Card className="bg-gradient-to-br from-baby-200 to-baby-400 text-center text-baby-900 ring-0">
           <div className="text-5xl font-bold">{days === 0 ? '🎉' : days}</div>
           <div>{days === 0 ? 'Heute ist es so weit!' : days === 1 ? 'Tag bis zum großen Tag' : 'Tage bis zum großen Tag'}</div>
+          <button onClick={() => { const ics = eventToIcs(event); if (ics) downloadIcs(ics, event.name) }}
+            className="mt-3 rounded-full bg-white/70 px-4 py-1.5 text-sm font-medium text-baby-900">📅 In meinen Kalender</button>
         </Card>
       )}
 
@@ -157,21 +160,33 @@ function InviteCard() {
 
 function MemberMenu({ userId, role, onChange }: { userId: string; role: string; onChange: () => void }) {
   const { event, name } = useEvent()
-  async function act(v: string) {
-    if (v === 'organizer' || v === 'member') {
-      await supabase.rpc('set_member_role', { p_event: event.id, p_user: userId, p_role: v })
-    } else if (v === 'remove') {
-      if (!confirm(`${name(userId)} wirklich entfernen?`)) return
-      await supabase.from('memberships').delete().eq('event_id', event.id).eq('user_id', userId)
-    }
-    onChange()
+  const [open, setOpen] = useState(false)
+  const [error, setError] = useState('')
+  async function setRole(r: 'organizer' | 'member') {
+    const { error } = await supabase.rpc('set_member_role', { p_event: event.id, p_user: userId, p_role: r })
+    if (error) { setError(error.message); return }
+    onChange(); setOpen(false)
+  }
+  async function remove() {
+    if (!confirm(`${name(userId)} wirklich aus der Planung entfernen? Sie sieht danach nichts mehr.`)) return
+    const { error } = await supabase.from('memberships').delete().eq('event_id', event.id).eq('user_id', userId)
+    if (error) { setError(error.message); return }
+    onChange(); setOpen(false)
   }
   return (
-    <select value="" onChange={(e) => act(e.target.value)} className="w-8 rounded-lg bg-transparent text-gray-500" aria-label="Optionen">
-      <option value="">⋯</option>
-      {role === 'member' ? <option value="organizer">Zur Orga machen</option> : <option value="member">Orga-Rechte entziehen</option>}
-      <option value="remove">Entfernen</option>
-    </select>
+    <>
+      <button onClick={() => setOpen(true)} className="rounded-lg bg-baby-50 px-2 py-1 text-sm text-baby-800 ring-1 ring-baby-200" aria-label="Verwalten">Verwalten</button>
+      <Sheet open={open} onClose={() => setOpen(false)} title={name(userId)}>
+        <div className="space-y-2">
+          {role === 'member'
+            ? <Button variant="secondary" className="w-full" onClick={() => setRole('organizer')}>⭐ Zur Orga machen</Button>
+            : <Button variant="secondary" className="w-full" onClick={() => setRole('member')}>Orga-Rechte entziehen</Button>}
+          <Button variant="danger" className="w-full ring-1 ring-red-200" onClick={remove}>🚫 Aus der Planung entfernen</Button>
+          <p className="pt-1 text-xs text-gray-500">Tipp: Wer entfernt wurde, könnte über einen noch gültigen Einladungslink wieder beitreten. Dann im Bereich „Einladen“ den Link zurückziehen und einen neuen erstellen.</p>
+          <ErrorText>{error}</ErrorText>
+        </div>
+      </Sheet>
+    </>
   )
 }
 

@@ -15,6 +15,8 @@ Ideen sammeln, abstimmen (inkl. Terminumfrage), Ablaufplan, Aufgaben & Packliste
 1. Authentication → Sign In / Providers: Email an, **„Confirm email“ aus**, „Allow new users to sign up“ an.
 2. SQL Editor → New query → Inhalt von [`supabase/schema.sql`](supabase/schema.sql) einfügen → Run.
    (Achtung: erneutes Ausführen löscht alle Daten.)
+3. Danach genauso [`supabase/002_kommentare_fotos_anonym.sql`](supabase/002_kommentare_fotos_anonym.sql) ausführen
+   (Kommentare, anonyme Umfragen, Fotos – lässt vorhandene Daten unverändert).
 
 ## Lokal entwickeln
 ```bash
