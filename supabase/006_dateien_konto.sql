@@ -1,5 +1,5 @@
 -- =====================================================================
--- JGA Planung – Erweiterung 6: Dateien & Tickets, Konto löschen
+-- JGA Planung – Erweiterung 6: Dateien & Tickets
 -- Voraussetzung: schema.sql und 002–005 sind gelaufen.
 -- Im Supabase SQL Editor ausführen (New query → Run).
 -- Vorhandene Daten bleiben erhalten. Mehrfaches Ausführen ist unschädlich.
@@ -52,54 +52,5 @@ update storage.buckets
  where id = 'event-files';
 
 -- ---------- Konto löschen ----------
--- Persönliche Daten werden entfernt (Name, PayPal, Allergien, Stimmen, Reaktionen,
--- Kommentare, Mitgliedschaften, Login). Gemeinsame Inhalte wie Ideen, Ausgaben oder
--- Programmpunkte bleiben für die anderen erhalten und erscheinen als
--- „Ehemaliges Mitglied“, damit z. B. die Kostenabrechnung stimmt.
-create or replace function delete_my_account()
-returns void language plpgsql security definer set search_path = public, extensions as $$
-declare
-  me uuid := auth.uid();
-  ev record;
-  heir uuid;
-begin
-  if me is null then raise exception 'Nicht angemeldet'; end if;
-
-  for ev in select event_id from memberships where user_id = me loop
-    if not exists (select 1 from memberships where event_id = ev.event_id and user_id <> me) then
-      -- Ich bin allein: Planung komplett löschen
-      delete from events where id = ev.event_id;
-    elsif not exists (select 1 from memberships
-                      where event_id = ev.event_id and user_id <> me and role = 'organizer') then
-      -- Ich bin die einzige Orga: das am längsten dabei seiende Mitglied übernimmt
-      select user_id into heir from memberships
-       where event_id = ev.event_id and user_id <> me order by joined_at limit 1;
-      update memberships set role = 'organizer' where event_id = ev.event_id and user_id = heir;
-    end if;
-  end loop;
-
-  delete from poll_votes where user_id = me;
-  delete from idea_reactions where user_id = me;
-  delete from comments where created_by = me;
-  delete from memberships where user_id = me;
-  update profiles set username = 'Ehemaliges Mitglied', paypal_me = null, must_change_pin = false where id = me;
-
-  -- Login unbrauchbar machen und Benutzernamen freigeben
-  update auth.users
-     set email = 'geloescht-' || me::text || '@nutzer.jga-planung.app',
-         encrypted_password = extensions.crypt(gen_random_uuid()::text, extensions.gen_salt('bf')),
-         raw_user_meta_data = '{}'::jsonb,
-         updated_at = now()
-   where id = me;
-  begin
-    execute 'update auth.identities set identity_data = jsonb_build_object(''sub'', $1::text, ''email'', $2) where user_id = $1'
-      using me, 'geloescht-' || me::text || '@nutzer.jga-planung.app';
-  exception when others then null;
-  end;
-  begin
-    execute 'delete from auth.sessions where user_id = $1' using me;
-  exception when others then null;
-  end;
-end $$;
-revoke execute on function delete_my_account() from anon, public;
-grant execute on function delete_my_account() to authenticated;
+-- Die Funktion delete_my_account() steht in 007_konto_loeschen_fix.sql
+-- (robustere Version). Hier absichtlich nicht mehr enthalten.
