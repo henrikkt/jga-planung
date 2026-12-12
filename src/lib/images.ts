@@ -47,3 +47,22 @@ export function useImageUrl(path: string | null | undefined) {
   }, [path])
   return url
 }
+
+const MAX_FILE = 10 * 1024 * 1024
+
+/** Datei/Ticket hochladen: Bilder werden verkleinert, PDFs bleiben wie sie sind */
+export async function uploadFile(eventId: string, file: File) {
+  const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name)
+  if (!isPdf && !file.type.startsWith('image/')) throw new Error('Bitte ein Foto oder eine PDF-Datei auswählen.')
+  let blob: Blob = file
+  const mime = isPdf ? 'application/pdf' : 'image/jpeg'
+  if (!isPdf) {
+    blob = await compress(file, 2400, 0.85)
+  }
+  if (blob.size > MAX_FILE) throw new Error('Die Datei ist größer als 10 MB.')
+  const ext = isPdf ? 'pdf' : 'jpg'
+  const path = `${eventId}/${crypto.randomUUID()}.${ext}`
+  const { error } = await supabase.storage.from(BUCKET).upload(path, blob, { contentType: mime })
+  if (error) throw new Error(error.message)
+  return { path, mime, size: blob.size }
+}

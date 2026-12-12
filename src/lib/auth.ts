@@ -63,8 +63,24 @@ export async function signUp(username: string, pin: string) {
   }
 }
 
+/** Offline-Zwischenspeicher leeren, damit nach dem Abmelden nichts auf dem Gerät bleibt */
+export async function clearOfflineCache() {
+  try {
+    if ('caches' in window) for (const k of await caches.keys()) if (k.startsWith('jga-data')) await caches.delete(k)
+  } catch { /* egal */ }
+}
+
 export async function signOut() {
+  await clearOfflineCache()
   await supabase.auth.signOut()
+}
+
+/** Konto löschen: persönliche Daten weg, gemeinsame Inhalte bleiben als „Ehemaliges Mitglied“ */
+export async function deleteAccount() {
+  const { error } = await supabase.rpc('delete_my_account')
+  if (error) throw new Error(error.message)
+  await clearOfflineCache()
+  await supabase.auth.signOut({ scope: 'local' })
 }
 
 /** Eigene PIN ändern (man ist eingeloggt) */

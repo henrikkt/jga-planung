@@ -13,6 +13,7 @@ import ExpensesPage from './pages/Expenses'
 import PrivacyPage from './pages/Privacy'
 import { Empty } from './ui'
 import { PinGate } from './PinGate'
+import { OfflineBanner } from './OfflineBanner'
 
 function RequireAuth() {
   const { session, ready } = useSession()
@@ -71,6 +72,7 @@ function EventLayout() {
 export default function App() {
   return (
     <SessionProvider>
+      <OfflineBanner />
       <HashRouter>
         <Routes>
           <Route path="/login" element={<LoginPage />} />

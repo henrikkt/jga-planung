@@ -24,6 +24,7 @@ export function EventProvider({ eventId, children, fallback }: { eventId: string
   const [state, setState] = useState<'loading' | 'ok' | 'missing'>('loading')
   const { rows: members, reload: reloadMembers } = useRows<Membership>('memberships', eventId, { column: 'joined_at' })
   const [profiles, setProfiles] = useState<Record<string, Profile>>({})
+  const [profilesLoaded, setProfilesLoaded] = useState(false)
 
   const reloadEvent = useCallback(async () => {
     const { data } = await supabase.from('events').select('*').eq('id', eventId).maybeSingle()
@@ -44,6 +45,7 @@ export function EventProvider({ eventId, children, fallback }: { eventId: string
       const map: Record<string, Profile> = {}
       for (const p of (data ?? []) as Profile[]) map[p.id] = p
       setProfiles(map)
+      setProfilesLoaded(true)
     })
     return () => { cancelled = true }
   }, [memberIds, profilesTick])
@@ -54,10 +56,11 @@ export function EventProvider({ eventId, children, fallback }: { eventId: string
     return {
       event, members, profiles, me,
       isOrganizer: me?.role === 'organizer',
-      name: (id) => (id ? profiles[id]?.username ?? '…' : '–'),
+      // Nicht (mehr) sichtbare Profile gehören Leuten, die ausgetreten sind oder ihr Konto gelöscht haben
+      name: (id) => (id ? profiles[id]?.username ?? (profilesLoaded ? 'Ehemaliges Mitglied' : '…') : '–'),
       reloadEvent, reloadMembers, reloadProfiles,
     }
-  }, [event, members, profiles, userId, reloadEvent, reloadMembers, reloadProfiles])
+  }, [event, members, profiles, profilesLoaded, userId, reloadEvent, reloadMembers, reloadProfiles])
 
   if (state !== 'ok' || !value) return <>{fallback(state === 'missing' ? 'missing' : 'loading')}</>
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>

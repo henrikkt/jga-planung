@@ -4,7 +4,8 @@ import { supabase } from '../lib/supabase'
 import { useEvent } from '../lib/event'
 import { useRows } from '../lib/useRows'
 import { fmtTime, fmtWeekday, fromLocalInput, toLocalInput } from '../lib/format'
-import type { AgendaItem, Comment } from '../lib/types'
+import type { AgendaItem, Comment, FileRow } from '../lib/types'
+import { FileLink, FileSheet, FilesSection } from '../Files'
 import { agendaToIcs, downloadIcs } from '../lib/ics'
 import { Comments } from '../Comments'
 import { deleteError } from '../lib/db'
@@ -15,6 +16,8 @@ export default function AgendaPage() {
   const { event, name } = useEvent()
   const { rows: items, reload } = useRows<AgendaItem>('agenda_items', event.id, { column: 'starts_at' })
   const { rows: comments, reload: reloadComments } = useRows<Comment>('comments', event.id)
+  const { rows: files, reload: reloadFiles } = useRows<FileRow>('files', event.id, { column: 'created_at' })
+  const [fileEdit, setFileEdit] = useState<FileRow | null>(null)
   const location = useLocation()
   const navigate = useNavigate()
   const prefill = (location.state as { prefill?: { title: string; notes: string } } | null)?.prefill
@@ -34,6 +37,8 @@ export default function AgendaPage() {
   return (
     <div>
       <PageHeader title="Ablauf" action={<Button onClick={() => setEditing('new')}>+ Programmpunkt</Button>} />
+      <FilesSection files={files} agenda={items} onChange={reloadFiles} />
+
       {items.length > 0 && (
         <button onClick={exportAll} className="mb-4 flex w-full items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 font-medium text-baby-800 ring-1 ring-baby-200">
           📅 Ganzen Ablauf in meinen Kalender
@@ -63,6 +68,11 @@ export default function AgendaPage() {
                         )}
                         {it.notes && <p className="mt-1 whitespace-pre-wrap text-sm text-gray-700"><Linkify text={it.notes} /></p>}
                         {it.responsible && <p className="mt-1 text-xs text-gray-500">Zuständig: {name(it.responsible)}</p>}
+                        {files.some((f) => f.agenda_id === it.id) && (
+                          <div className="mt-1 divide-y divide-baby-50 rounded-xl bg-baby-50 px-2">
+                            {files.filter((f) => f.agenda_id === it.id).map((f) => <FileLink key={f.id} file={f} onEdit={() => setFileEdit(f)} />)}
+                          </div>
+                        )}
                         <div className="flex items-start justify-between gap-2">
                           <Comments targetType="agenda" targetId={it.id} comments={comments} onChange={reloadComments} />
                           <button onClick={(e) => { e.stopPropagation(); exportOne(it) }} className="mt-2 shrink-0 text-sm text-baby-700">📅 Kalender</button>
@@ -76,6 +86,7 @@ export default function AgendaPage() {
           </section>
         ))}
       </div>
+      {fileEdit && <FileSheet file={fileEdit} agenda={items} onClose={() => setFileEdit(null)} onChange={reloadFiles} />}
       {editing && <AgendaForm item={editing === 'new' ? null : editing} prefill={editing === 'new' ? prefill : undefined} onClose={closeForm} onSaved={reload} />}
     </div>
   )

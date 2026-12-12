@@ -62,3 +62,7 @@ export interface Announcement {
   created_by: string; created_at: string; updated_at: string
 }
 export interface BrideProfile { event_id: string; data: Record<string, string>; updated_by: string | null; updated_at: string }
+export interface FileRow {
+  id: string; event_id: string; agenda_id: string | null; storage_path: string; name: string
+  mime: string; size: number; created_by: string; created_at: string
+}
