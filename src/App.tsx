@@ -48,13 +48,17 @@ function EventLayout() {
       <div className="mx-auto min-h-screen max-w-lg px-4 pb-28 pt-4">
         <Outlet />
       </div>
-      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-baby-100 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
+      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-baby-200 bg-white/95 shadow-[0_-2px_10px_rgba(0,0,0,0.04)] pb-[env(safe-area-inset-bottom)] backdrop-blur">
         <div className="mx-auto flex max-w-lg">
           {TABS.map((t) => (
-            <NavLink key={t.to} to={t.to} end={t.end}
-              className={({ isActive }) => `flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-medium ${isActive ? 'text-baby-700' : 'text-gray-500'}`}>
-              <span className="text-xl leading-none">{t.icon}</span>
-              {t.label}
+            <NavLink key={t.to} to={t.to} end={t.end} className="flex flex-1 justify-center px-0.5 py-1.5">
+              {({ isActive }) => (
+                <span className={`relative flex w-full flex-col items-center gap-0.5 rounded-xl py-1.5 text-[11px] transition ${isActive ? 'bg-baby-200 font-bold text-baby-900' : 'font-medium text-gray-500'}`}>
+                  {isActive && <span className="absolute -top-1.5 h-1 w-8 rounded-full bg-baby-600" />}
+                  <span className={`text-xl leading-none ${isActive ? '' : 'opacity-60 grayscale'}`}>{t.icon}</span>
+                  {t.label}
+                </span>
+              )}
             </NavLink>
           ))}
         </div>

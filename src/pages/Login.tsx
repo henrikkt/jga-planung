@@ -1,27 +1,38 @@
-import { useRef, useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent, type RefObject } from 'react'
 import { Navigate, useSearchParams } from 'react-router-dom'
 import { isValidPin, PIN_LENGTH, signIn, signUp } from '../lib/auth'
 import { useSession } from '../lib/session'
 import { Button, Card, ErrorText, Input } from '../ui'
 
-/** PIN-Eingabe wie beim Handy: 6 Punkte, Ziffernblock auf dem Handy */
-function PinInput({ label, value, onChange, autoFocus, autoComplete }: { label: string; value: string; onChange: (v: string) => void; autoFocus?: boolean; autoComplete: string }) {
-  const ref = useRef<HTMLInputElement>(null)
+/**
+ * PIN-Eingabe wie beim Handy: 6 Punkte, Ziffernblock auf dem Handy.
+ * Das echte Eingabefeld ist unsichtbar und bewusst kein Passwortfeld,
+ * damit iPhone & Co. keine „starken Passwörter“ vorschlagen.
+ */
+function PinInput({ label, value, onChange, inputRef }: { label: string; value: string; onChange: (v: string) => void; inputRef?: RefObject<HTMLInputElement | null> }) {
+  const ownRef = useRef<HTMLInputElement>(null)
+  const ref = inputRef ?? ownRef
   return (
     <div>
       <span className="mb-1 block text-sm font-medium text-gray-700">{label}</span>
       <div className="relative" onClick={() => ref.current?.focus()}>
         <input
           ref={ref}
-          type="password"
+          type="text"
           inputMode="numeric"
           pattern="[0-9]*"
           maxLength={PIN_LENGTH}
-          autoComplete={autoComplete}
-          autoFocus={autoFocus}
+          autoComplete="off"
+          autoCorrect="off"
+          autoCapitalize="off"
+          spellCheck={false}
+          name="pin-code"
+          data-1p-ignore
+          data-lpignore="true"
+          data-form-type="other"
           value={value}
           onChange={(e) => onChange(e.target.value.replace(/\D/g, '').slice(0, PIN_LENGTH))}
-          className="peer absolute inset-0 h-full w-full cursor-pointer opacity-0"
+          className="peer absolute inset-0 h-full w-full cursor-pointer text-transparent caret-transparent opacity-0"
           aria-label={label}
         />
         <div className="flex justify-center gap-3 rounded-xl border border-baby-200 bg-white py-4 peer-focus:border-baby-500 peer-focus:ring-2 peer-focus:ring-baby-200">
@@ -45,6 +56,7 @@ export default function LoginPage() {
   const [pin2, setPin2] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const pin2Ref = useRef<HTMLInputElement>(null)
 
   if (ready && session) return <Navigate to={next} replace />
 
@@ -71,8 +83,15 @@ export default function LoginPage() {
 
   function changePin(v: string) {
     setPin(v)
-    // Beim Anmelden direkt loslegen, sobald die PIN vollständig ist
-    if (mode === 'login' && v.length === PIN_LENGTH && username.trim() && !busy) run(username, v, '')
+    if (v.length !== PIN_LENGTH || busy) return
+    // Anmelden: direkt loslegen. Registrieren: weiter zur Wiederholung.
+    if (mode === 'login') { if (username.trim()) run(username, v, '') }
+    else pin2Ref.current?.focus()
+  }
+
+  function changePin2(v: string) {
+    setPin2(v)
+    if (v.length === PIN_LENGTH && pin.length === PIN_LENGTH && username.trim() && !busy) run(username, pin, v)
   }
 
   return (
@@ -91,13 +110,12 @@ export default function LoginPage() {
             </button>
           ))}
         </div>
-        <form onSubmit={submit} className="space-y-4">
+        <form onSubmit={submit} className="space-y-4" autoComplete="off">
           <Input label="Benutzername" value={username} onChange={(e) => setUsername(e.target.value)}
-            autoComplete="username" autoCapitalize="none" required />
-          <PinInput label={mode === 'register' ? `PIN wählen (${PIN_LENGTH} Ziffern)` : 'PIN'} value={pin} onChange={changePin}
-            autoComplete={mode === 'login' ? 'current-password' : 'new-password'} />
+            autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} name="jga-user" required />
+          <PinInput label={mode === 'register' ? `PIN wählen (${PIN_LENGTH} Ziffern)` : 'PIN'} value={pin} onChange={changePin} />
           {mode === 'register' && (
-            <PinInput label="PIN wiederholen" value={pin2} onChange={setPin2} autoComplete="new-password" />
+            <PinInput label="PIN wiederholen" value={pin2} onChange={changePin2} inputRef={pin2Ref} />
           )}
           <ErrorText>{error}</ErrorText>
           <Button type="submit" className="w-full" disabled={busy}>
