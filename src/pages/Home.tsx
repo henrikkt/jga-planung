@@ -100,7 +100,8 @@ function AccountSheet({ onClose }: { onClose: () => void }) {
     if (typed.trim().toUpperCase() !== 'LÖSCHEN') { alert('Nicht bestätigt – nichts gelöscht.'); return }
     setBusy(true)
     try {
-      await deleteAccount()
+      const res = await deleteAccount()
+      if (res === 'login_bleibt') alert('Deine persönlichen Daten wurden gelöscht. Der Benutzername bleibt aus technischen Gründen belegt.')
     } catch (e) {
       setError((e as Error).message)
       setBusy(false)

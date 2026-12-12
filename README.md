@@ -23,6 +23,7 @@ Ideen sammeln, abstimmen (inkl. Terminumfrage), Ablaufplan, Aufgaben & Packliste
    (Infoboard, Braut-Steckbrief, PIN-Reset durch die Orga, PayPal, Ausgaben bearbeiten).
 6. Danach [`supabase/005_challenges.sql`](supabase/005_challenges.sql) ausführen (Challenges / Bingo).
 7. Danach [`supabase/006_dateien_konto.sql`](supabase/006_dateien_konto.sql) ausführen (Tickets & Dateien, Konto löschen).
+8. Danach [`supabase/007_konto_loeschen_fix.sql`](supabase/007_konto_loeschen_fix.sql) ausführen (robusteres Konto-Löschen).
 
 ## Lokal entwickeln
 ```bash

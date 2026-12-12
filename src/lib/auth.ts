@@ -76,11 +76,20 @@ export async function signOut() {
 }
 
 /** Konto löschen: persönliche Daten weg, gemeinsame Inhalte bleiben als „Ehemaliges Mitglied“ */
-export async function deleteAccount() {
-  const { error } = await supabase.rpc('delete_my_account')
-  if (error) throw new Error(error.message)
+export async function deleteAccount(): Promise<'ok' | 'login_bleibt'> {
+  const { data, error } = await supabase.rpc('delete_my_account')
+  if (error) throw new Error(dbError(error.message))
   await clearOfflineCache()
   await supabase.auth.signOut({ scope: 'local' })
+  return data === 'login_bleibt' ? 'login_bleibt' : 'ok'
+}
+
+/** Verständliche Meldung, wenn ein Datenbank-Update (SQL-Skript) noch fehlt */
+export function dbError(message: string) {
+  if (/schema cache|could not find the function|does not exist/i.test(message)) {
+    return 'In der Datenbank fehlt noch ein Update. Bitte das neueste SQL-Skript aus dem Ordner „supabase“ im Supabase SQL Editor ausführen. (' + message + ')'
+  }
+  return message
 }
 
 /** Eigene PIN ändern (man ist eingeloggt) */
